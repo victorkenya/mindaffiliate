@@ -7,6 +7,7 @@
   "observability": { "enabled": true },
   "triggers": { "crons": ["17 3 * * *"] },
   "vars": { "ENV_NAME": "staging", "ADMIN_EMAILS": "admin@example.com" },
+  "kv_namespaces": [{ "binding": "FILES", "id": "f7a1f96356344b9fbdc3e33e51648e70" }],
   "d1_databases": [{ "binding": "DB", "database_name": "mindaffiliate-staging", "database_id": "9450e6e0-20fd-49dc-b785-7b3a513ab228" }],
   "env": {
     "production": {
@@ -17,6 +18,7 @@
         { "pattern": "go.mindfulmarketing.co.ke", "custom_domain": true }
       ],
       "vars": { "ENV_NAME": "production", "GO_BASE": "https://go.mindfulmarketing.co.ke", "ADMIN_EMAILS": "victormurithi@gmail.com", "TURNSTILE_SITEKEY": "0x4AAAAAAGb37Vm5HmEmRQ3X" },
+      "kv_namespaces": [{ "binding": "FILES", "id": "f7a1f96356344b9fbdc3e33e51648e70" }],
       "d1_databases": [{ "binding": "DB", "database_name": "mindaffiliate-prod", "database_id": "fcfa70d3-6eab-4bac-a27e-3e979bf2f968" }]
     }
   }

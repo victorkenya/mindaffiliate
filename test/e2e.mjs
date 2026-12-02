@@ -29,7 +29,15 @@ const brand = client(), creator = client(), creator2 = client(), admin = client(
 
 // Landing
 let r = await anon('/');
-ok(r.status === 200 && r.text.includes('which creator drove which sale'), 'landing page renders');
+ok(r.status === 200 && r.text.includes('Know which creators actually drive your sales.') && r.text.includes('mindfulmarketing.co.ke/?ref=ma-util'), 'landing page renders');
+r = await anon('/signin');
+ok(r.status === 200 && r.text.includes('/brand/login') && r.text.includes('/creator/login'), 'sign-in chooser offers brand and creator');
+r = await fetch(BASE + '/img/hero-desktop-1600.webp');
+ok(r.status === 200 && r.headers.get('content-type') === 'image/webp', 'hero image served from KV');
+r = await fetch(BASE + '/img/nope.webp');
+ok(r.status === 404, 'missing image 404');
+r = await anon('/brand/login');
+ok(r.text.includes('https://mindfulmarketing.co.ke/?ref=ma-util') && r.text.includes('?ref=ma-footer'), 'back-link to Mindful Marketing on portal pages');
 r = await anon('/brand', { follow: false });
 ok(r.status === 303 && r.loc === '/brand/login', 'brand portal requires login');
 
@@ -98,7 +106,7 @@ r = await anon(`/r/${slug}?p=tiktok`, { follow: false, headers: { 'User-Agent': 
 const loc = new URL(r.loc);
 const clickId = loc.searchParams.get('ma_click');
 ok(r.status === 302 && clickId && loc.searchParams.get('ma_code') === code && loc.searchParams.get('utm_source') === 'tiktok', 'active link redirects with click id, code and UTMs');
-await anon(`/r/${slug}?p=tiktok`, { follow: false, headers: { 'User-Agent': 'Mozilla/5.0 (iPhone)' } }); // duplicate (same IP)
+await anon(`/r/${slug}?p=tiktok`, { follow: false, headers: { 'User-Agent': 'Mozilla/5.0 (iPhone)', ...ip('1.1.1.1') } }); // duplicate (same IP)
 await anon(`/r/${slug}`, { follow: false, headers: { 'User-Agent': 'facebookexternalhit/1.1' } }); // bot
 await anon(`/r/${slug}`, { follow: false, headers: { 'User-Agent': 'Mozilla/5.0 Instagram 300.0', ...ip('2.2.2.2') } });
 r = await anon('/r/nosuch1', { follow: false });

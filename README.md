@@ -14,6 +14,17 @@ MindAffiliate proves which creator drove which sale. It never collects, holds or
 | Creator portal | /creator/login · /creator/signup |
 | Admin console | /admin/login (staff emails in `ADMIN_EMAILS`; first sign-in needs `ADMIN_SETUP_TOKEN`) |
 
+## Cross-navigation with mindfulmarketing.co.ke
+
+- **Flagship → MindAffiliate:** "MindAffiliate" tab (pill + "New" badge) in the flagship header, a full-width row in its mobile drawer, and "MindAffiliate portal" in its footer, all linking to `https://affiliate.mindfulmarketing.co.ke/?ref=mm-nav` (`ref=mm-footer` from the footer).
+  The flagship has no source repository, so `flagship/patch_nav.py` patches its compiled Vite bundle (`flagship/original/` is the pre-patch build). **If the flagship is ever rebuilt and redeployed, re-run the patch** or add the item in its source.
+- **MindAffiliate → flagship:** utility bar on every page ("← Mindful Marketing", `?ref=ma-util`), "by Mindful Marketing" under the logo, and footer links (`?ref=ma-footer`).
+
+## Homepage
+
+Brand-first hero (Higgsfield photography, `public/images/`, served from the `FILES` KV namespace at `/img/*`), sample-data dashboard card, proof strip, how it works, pricing cards, Kenya comparison, FAQ, CTA band. `/signin` lets visitors choose brand or creator sign-in.
+The hero photo is AI-generated: never caption it, name the person or place it next to a testimonial.
+
 ## Cloudflare resources (account "Victormurithi@gmail.com's Account")
 
 | Resource | Name |
@@ -23,6 +34,8 @@ MindAffiliate proves which creator drove which sale. It never collects, holds or
 | D1 (production) | `mindaffiliate-prod` · fcfa70d3-6eab-4bac-a27e-3e979bf2f968 |
 | D1 (staging) | `mindaffiliate-staging` · 9450e6e0-20fd-49dc-b785-7b3a513ab228 |
 | Turnstile widget | `MindAffiliate` (production sign-up and login forms) |
+| KV namespace | `mindaffiliate-files` · f7a1f96356344b9fbdc3e33e51648e70 (hero images under `img/`, deploy artefacts, flagship backups) |
+| Upload Worker | `mindaffiliate-uploader` (workers.dev **disabled**; token-protected PUT into the KV namespace, used to move build files to Cloudflare. Re-enable its workers.dev URL and rotate `UPLOAD_TOKEN` before using it again) |
 | Cron | daily 03:17 UTC, deletes expired sessions |
 
 Worker settings: vars `ENV_NAME`, `GO_BASE`, `ADMIN_EMAILS`, `TURNSTILE_SITEKEY`; secrets `IP_SALT`, `ADMIN_SETUP_TOKEN`, `TURNSTILE_SECRET`.

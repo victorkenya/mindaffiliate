@@ -11,12 +11,12 @@ header.top{background:var(--card);border-bottom:1px solid var(--line);position:s
 header.top .in{max-width:1120px;margin:0 auto;padding:10px 16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
 .logo{font-weight:800;letter-spacing:-.02em;text-decoration:none;color:var(--ink);font-size:18px}
 .logo span{color:var(--brand)}
-.logo small{font-weight:500;color:var(--muted);font-size:12px;margin-left:6px}
 nav.tabs{display:flex;gap:4px;flex-wrap:wrap;flex:1}
 nav.tabs a{padding:6px 10px;border-radius:8px;text-decoration:none;color:var(--muted);font-weight:600;font-size:14px}
 nav.tabs a.on,nav.tabs a:hover{background:var(--brand-soft);color:var(--brand)}
 .who{font-size:13px;color:var(--muted);display:flex;gap:10px;align-items:center}
-main{max-width:1120px;margin:0 auto;padding:20px 16px 60px}
+main{display:block}
+.wrap{max-width:1120px;margin:0 auto;padding:20px 16px 60px}
 h1{font-size:24px;margin:4px 0 16px;letter-spacing:-.01em}
 h2{font-size:18px;margin:24px 0 10px}
 h3{font-size:15px;margin:0 0 8px}
@@ -55,34 +55,59 @@ pre{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:
 .copy{display:flex;gap:6px;align-items:center}
 .copy input{font-family:ui-monospace,monospace;font-size:13px}
 .auth{max-width:420px;margin:30px auto}
-.hero{max-width:1120px;margin:0 auto;padding:48px 16px 24px}
-.hero h1{font-size:clamp(28px,5vw,44px);line-height:1.1;max-width:780px}
-.hero p{font-size:18px;color:var(--muted);max-width:680px}
 .bars{display:flex;align-items:flex-end;gap:3px;height:120px;padding-top:8px}
 .bars div{flex:1;background:var(--brand);border-radius:3px 3px 0 0;min-height:2px;position:relative}
 .bars div:hover::after{content:attr(data-t);position:absolute;bottom:100%;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:2px 6px;border-radius:4px;font-size:11px;white-space:nowrap}
 .muted{color:var(--muted)}
 .right{float:right}
-footer{max-width:1120px;margin:0 auto;padding:20px 16px;color:var(--muted);font-size:12px}
+footer.foot{border-top:1px solid var(--line);background:var(--card);color:var(--muted);font-size:13px}
+footer.foot .in{max-width:1120px;margin:0 auto;padding:20px 16px;display:grid;gap:6px}
+footer.foot a{color:var(--brand);font-weight:600}
+.skip{position:absolute;left:-999px;top:0;background:var(--brand);color:var(--brand-ink);padding:8px 12px;z-index:20}
+.skip:focus{left:8px;top:8px}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.util{background:#0b1a14;color:#d9e6df;font-size:13px}
+.util .in{max-width:1120px;margin:0 auto;padding:0 16px;display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:34px}
+.util a.util-back{color:#fff;text-decoration:none;font-weight:600;display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:0 2px}
+.util a.util-back:hover{text-decoration:underline}
+.util-note{color:#b8cbc1}
+.logo{display:flex;flex-direction:column;line-height:1.05}
+.logo .by{font-size:11px;font-weight:600;color:var(--muted);letter-spacing:.01em;margin:2px 0 0}
+.logo .ptl{font-size:12px;font-weight:500;color:var(--muted)}
+.cta-top{margin:0}
 .qr{width:150px;height:150px;background:#fff;padding:8px;border-radius:8px}.qr svg{width:100%;height:100%}
-@media (max-width:720px){header.top .in{gap:6px}nav.tabs{order:3;flex-basis:100%;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:0 -16px;padding:0 16px}nav.tabs::-webkit-scrollbar{display:none}nav.tabs a{white-space:nowrap}.who{margin-left:auto}.logo small{display:none}}
+@media (max-width:720px){header.top .in{gap:6px}nav.tabs{order:3;flex-basis:100%;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:0 -16px;padding:0 16px}nav.tabs::-webkit-scrollbar{display:none}nav.tabs a{white-space:nowrap}.who{margin-left:auto}.logo .ptl{display:none}.util-note{display:none}.cta-top{margin-left:auto}}
 `;
 
-export function layout({ title, user, nav = [], active = '', body, flash, lang = 'en', portal = '' }) {
-  const navHtml = nav
+export const FLAGSHIP = 'https://mindfulmarketing.co.ke/';
+export const WHATSAPP = 'https://wa.me/254720430434?text=' + encodeURIComponent('Hi Mindful Marketing, I would like to know more about MindAffiliate.');
+
+const PUBLIC_NAV = [['/#how', 'How it works'], ['/#pricing', 'Pricing'], ['/signin', 'Sign in']];
+
+export function layout({ title, user, nav = [], active = '', body, flash, lang = 'en', portal = '', head = '', wide = false, description = '' }) {
+  const items = nav.length ? nav : user ? [] : PUBLIC_NAV;
+  const navHtml = items
     .map(([href, label]) => `<a href="${href}" class="${active === href ? 'on' : ''}">${esc(label)}</a>`)
     .join('');
+  const cta = !user && !nav.length ? `<a class="btn sm cta-top" href="/brand/signup">Start free pilot</a>` : '';
   const who = user
     ? `<div class="who"><span>${esc(user.name)}</span><form class="inline" method="post" action="/logout"><button class="sm ghost">${lang === 'sw' ? 'Toka' : 'Log out'}</button></form></div>`
     : '';
   const fl = flash ? `<div class="flash ${esc(flash.kind || '')}">${esc(flash.msg)}</div>` : '';
+  const back = lang === 'sw' ? 'Rudi Mindful Marketing' : 'Mindful Marketing';
   return `<!doctype html><html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${esc(title)} · MindAffiliate</title><meta name="robots" content="noindex">
+<title>${esc(title)} · MindAffiliate</title>${description ? `<meta name="description" content="${esc(description)}">` : '<meta name="robots" content="noindex">'}
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%230f6b4f'/><text x='16' y='22' font-size='16' text-anchor='middle' fill='white' font-family='sans-serif' font-weight='bold'>M</text></svg>">
-<style>${CSS}</style></head><body>
-<header class="top"><div class="in"><a class="logo" href="/">Mind<span>Affiliate</span>${portal ? `<small>${esc(portal)}</small>` : ''}</a><nav class="tabs">${navHtml}</nav>${who}</div></header>
-<main>${fl}${body}</main>
-<footer>MindAffiliate by Mindful Marketing Solutions · Tracking and reporting only. MindAffiliate never collects, holds or pays out money: brands pay creators directly.</footer>
+${head}<style>${CSS}</style></head><body>
+<a class="skip" href="#main">Skip to content</a>
+<div class="util"><div class="in"><a href="${FLAGSHIP}?ref=ma-util" class="util-back"><span aria-hidden="true">←</span> ${back}</a><span class="util-note">A Mindful Marketing Solutions product</span></div></div>
+<header class="top"><div class="in"><a class="logo" href="/" aria-label="MindAffiliate home"><span class="logo-word">Mind<span>Affiliate</span></span><small class="by">by Mindful Marketing</small>${portal ? `<small class="ptl">${esc(portal)}</small>` : ''}</a><nav class="tabs" aria-label="Main">${navHtml}</nav>${cta}${who}</div></header>
+<main id="main">${wide ? '' : `<div class="wrap">`}${fl}${body}${wide ? '' : '</div>'}</main>
+<footer class="foot"><div class="in">
+<div><b>MindAffiliate</b> is a <a href="${FLAGSHIP}?ref=ma-footer">Mindful Marketing Solutions</a> product · The Oval, Westlands, Nairobi · <a href="${WHATSAPP}" rel="noopener">WhatsApp +254 720 430 434</a></div>
+<div>Tracking and reporting only. MindAffiliate never holds creator payouts or shoppers' money: brands pay creators directly.</div>
+<div><a href="${FLAGSHIP}?ref=ma-footer">← Back to mindfulmarketing.co.ke</a></div>
+</div></footer>
 <script>
 document.addEventListener('click',function(e){var b=e.target.closest('[data-copy]');if(!b)return;var i=document.getElementById(b.dataset.copy);i.select();navigator.clipboard&&navigator.clipboard.writeText(i.value);b.textContent='✓';setTimeout(function(){b.textContent=b.dataset.label||'Copy'},1200)});
 document.addEventListener('submit',function(e){var m=e.target.dataset.confirm;if(m&&!confirm(m))e.preventDefault()});
