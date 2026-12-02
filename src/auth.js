@@ -1,0 +1,238 @@
+// One auth service, three user types: brand_user, creator, admin.
+import {
+  rid, now, esc, html, redirect, form, str, parseCookies, hashPassword, verifyPassword,
+  normEmail, normPhone, audit, safeEqual,
+} from './lib.js';
+import { layout, turnstile } from './views.js';
+
+const COOKIE = 'ma_sess';
+const SESSION_DAYS = 14;
+
+export async function currentUser(req, env) {
+  const sid = parseCookies(req)[COOKIE];
+  if (!sid) return null;
+  const row = await env.DB.prepare(
+    `SELECT u.*, w.name AS workspace_name, w.status AS workspace_status, w.plan AS workspace_plan
+       FROM sessions s JOIN users u ON u.id = s.user_id
+       LEFT JOIN workspaces w ON w.id = u.workspace_id
+      WHERE s.id = ? AND s.expires_at > ?`
+  ).bind(sid, now()).first();
+  return row || null;
+}
+
+async function startSession(env, user, to) {
+  const sid = rid(32);
+  await env.DB.prepare('INSERT INTO sessions (id,user_id,expires_at) VALUES (?,?,?)')
+    .bind(sid, user.id, now() + SESSION_DAYS * 86400e3).run();
+  return redirect(to, {
+    'Set-Cookie': `${COOKIE}=${sid}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${SESSION_DAYS * 86400}`,
+  });
+}
+
+export async function logout(req, env) {
+  const sid = parseCookies(req)[COOKIE];
+  if (sid) await env.DB.prepare('DELETE FROM sessions WHERE id = ?').bind(sid).run();
+  return redirect('/', { 'Set-Cookie': `${COOKIE}=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0` });
+}
+
+async function turnstileOk(env, f, req) {
+  if (!env.TURNSTILE_SECRET) return true;
+  const token = str(f, 'cf-turnstile-response', 4000);
+  if (!token) return false;
+  const r = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
+    method: 'POST',
+    body: new URLSearchParams({ secret: env.TURNSTILE_SECRET, response: token, remoteip: req.headers.get('CF-Connecting-IP') || '' }),
+  });
+  const j = await r.json().catch(() => ({}));
+  return !!j.success;
+}
+
+const HOME = { brand_user: '/brand', creator: '/creator', admin: '/admin' };
+const LOGIN = { brand_user: '/brand/login', creator: '/creator/login', admin: '/admin/login' };
+
+export function requireType(user, type) {
+  if (!user) return redirect(LOGIN[type]);
+  if (user.type !== type) return redirect(LOGIN[type] + '?wrong=' + user.type);
+  return null;
+}
+
+function authPage(env, { title, portal, fields, action, alt, err, info, lang = 'en' }) {
+  const body = `<div class="auth"><div class="card"><h1>${esc(title)}</h1>
+  ${err ? `<div class="flash err">${esc(err)}</div>` : ''}${info ? `<div class="flash warn">${esc(info)}</div>` : ''}
+  <form method="post" action="${action}">${fields}${turnstile(env)}<button style="width:100%">${esc(title)}</button></form>
+  <p class="hint" style="margin-top:14px">${alt}</p></div></div>`;
+  return html(layout({ title, body, portal, lang }));
+}
+
+function wrongNote(url) {
+  const w = url.searchParams.get('wrong');
+  if (!w) return '';
+  const names = { brand_user: 'a brand account', creator: 'a creator account', admin: 'a staff account' };
+  return `You are signed in with ${names[w] || 'another account'}. Sign in here with the right account, or log out first.`;
+}
+
+// ---------- Brand ----------
+export function brandLoginPage(env, url, err) {
+  return authPage(env, {
+    title: 'Brand sign in', portal: 'Brand portal', action: '/brand/login', err, info: wrongNote(url),
+    fields: `<label>Work email</label><input name="email" type="email" required autocomplete="email">
+             <label>Password</label><input name="password" type="password" required autocomplete="current-password">`,
+    alt: `New brand or agency? <a href="/brand/signup">Create a workspace</a> · Creator? <a href="/creator/login">Creator sign in</a>`,
+  });
+}
+
+export function brandSignupPage(env, err) {
+  return authPage(env, {
+    title: 'Create brand workspace', portal: 'Brand portal', action: '/brand/signup', err,
+    fields: `<label>Brand or agency name</label><input name="workspace" required maxlength="80">
+      <label>Workspace type</label><select name="kind"><option value="brand">Brand</option><option value="agency">Agency (several client brands)</option></select>
+      <label>Your name</label><input name="name" required maxlength="80">
+      <label>Work email</label><input name="email" type="email" required autocomplete="email">
+      <label>Password</label><input name="password" type="password" required minlength="10" autocomplete="new-password">
+      <p class="hint">At least 10 characters. New workspaces are reviewed by Mindful Marketing before campaigns go live.</p>`,
+    alt: `Already have a workspace? <a href="/brand/login">Sign in</a>`,
+  });
+}
+
+export async function brandSignup(req, env, url) {
+  const f = await form(req);
+  if (!(await turnstileOk(env, f, req))) return brandSignupPage(env, 'Please complete the bot check.');
+  const email = normEmail(str(f, 'email'));
+  const pw = str(f, 'password', 200);
+  const name = str(f, 'name', 80);
+  const ws = str(f, 'workspace', 80);
+  const kind = str(f, 'kind') === 'agency' ? 'agency' : 'brand';
+  if (!email || !name || !ws) return brandSignupPage(env, 'Please fill in every field with a valid email.');
+  if (pw.length < 10) return brandSignupPage(env, 'Password must be at least 10 characters.');
+  const exists = await env.DB.prepare("SELECT 1 FROM users WHERE type='brand_user' AND email=?").bind(email).first();
+  if (exists) return brandSignupPage(env, 'That email already has a brand account. Sign in instead.');
+  const wid = rid(), uid = rid();
+  await env.DB.batch([
+    env.DB.prepare('INSERT INTO workspaces (id,name,kind,plan,status,webhook_secret,created_at) VALUES (?,?,?,?,?,?,?)')
+      .bind(wid, ws, kind, 'pilot', 'pending', rid(40), now()),
+    env.DB.prepare('INSERT INTO users (id,type,email,name,password_hash,workspace_id,role,created_at) VALUES (?,?,?,?,?,?,?,?)')
+      .bind(uid, 'brand_user', email, name, await hashPassword(pw), wid, 'owner', now()),
+  ]);
+  await audit(env, { id: uid, workspace_id: wid }, 'workspace.created', { name: ws, kind });
+  return startSession(env, { id: uid }, '/brand');
+}
+
+export async function brandLogin(req, env, url) {
+  const f = await form(req);
+  if (!(await turnstileOk(env, f, req))) return brandLoginPage(env, url, 'Please complete the bot check.');
+  const email = normEmail(str(f, 'email'));
+  const u = await env.DB.prepare("SELECT * FROM users WHERE type='brand_user' AND email=?").bind(email).first();
+  if (!u || !(await verifyPassword(str(f, 'password', 200), u.password_hash)))
+    return brandLoginPage(env, url, 'Email or password is not right.');
+  return startSession(env, u, '/brand');
+}
+
+// ---------- Creator ----------
+export function creatorLoginPage(env, url, err) {
+  const next = url.searchParams.get('next') || '';
+  return authPage(env, {
+    title: 'Creator sign in', portal: 'Creator portal', action: '/creator/login', err, info: wrongNote(url),
+    fields: `<input type="hidden" name="next" value="${esc(next)}">
+      <label>Phone number or email</label><input name="id" required autocomplete="username" placeholder="07xx xxx xxx">
+      <label>Password</label><input name="password" type="password" required autocomplete="current-password">`,
+    alt: `New creator? <a href="/creator/signup${next ? '?next=' + encodeURIComponent(next) : ''}">Join free</a> · Brand? <a href="/brand/login">Brand sign in</a>`,
+  });
+}
+
+export function creatorSignupPage(env, url, err) {
+  const next = url.searchParams.get('next') || '';
+  return authPage(env, {
+    title: 'Join as a creator', portal: 'Creator portal', action: '/creator/signup', err,
+    fields: `<input type="hidden" name="next" value="${esc(next)}">
+      <label>Full name</label><input name="name" required maxlength="80">
+      <label>Phone number (M-Pesa line)</label><input name="phone" placeholder="07xx xxx xxx" autocomplete="tel">
+      <label>Email (optional if you gave a phone)</label><input name="email" type="email" autocomplete="email">
+      <div class="row"><div><label>County</label><input name="county" maxlength="40" placeholder="Nairobi"></div>
+      <div><label>Niche</label><input name="niche" maxlength="60" placeholder="Tech, beauty, food..."></div></div>
+      <label>TikTok / Instagram handle</label><input name="handle" maxlength="80" placeholder="@yourname">
+      <label>Language</label><select name="lang"><option value="en">English</option><option value="sw">Kiswahili</option></select>
+      <label>Password</label><input name="password" type="password" required minlength="8" autocomplete="new-password">
+      <p class="hint">Free for creators, always.</p>`,
+    alt: `Already joined? <a href="/creator/login">Sign in</a>`,
+  });
+}
+
+function safeNext(n) {
+  return typeof n === 'string' && /^\/creator(\/[\w\-/]*)?$/.test(n) ? n : '/creator';
+}
+
+export async function creatorSignup(req, env, url) {
+  const f = await form(req);
+  if (!(await turnstileOk(env, f, req))) return creatorSignupPage(env, url, 'Please complete the bot check.');
+  const phone = normPhone(str(f, 'phone'));
+  const email = normEmail(str(f, 'email'));
+  const name = str(f, 'name', 80);
+  const pw = str(f, 'password', 200);
+  if (!name || (!phone && !email)) return creatorSignupPage(env, url, 'Add your name and a valid Kenyan phone number or email.');
+  if (pw.length < 8) return creatorSignupPage(env, url, 'Password must be at least 8 characters.');
+  const dup = await env.DB.prepare("SELECT 1 FROM users WHERE type='creator' AND ((phone IS NOT NULL AND phone=?) OR (email IS NOT NULL AND email=?))")
+    .bind(phone || '-', email || '-').first();
+  if (dup) return creatorSignupPage(env, url, 'That phone or email is already registered. Sign in instead.');
+  const uid = rid();
+  const handle = str(f, 'handle', 80);
+  const lang = str(f, 'lang') === 'sw' ? 'sw' : 'en';
+  await env.DB.batch([
+    env.DB.prepare('INSERT INTO users (id,type,email,phone,name,password_hash,lang,created_at) VALUES (?,?,?,?,?,?,?,?)')
+      .bind(uid, 'creator', email || null, phone || null, name, await hashPassword(pw), lang, now()),
+    env.DB.prepare('INSERT INTO creators (user_id,niche,county,tiktok) VALUES (?,?,?,?)')
+      .bind(uid, str(f, 'niche', 60), str(f, 'county', 40), handle),
+  ]);
+  await audit(env, { id: uid }, 'creator.created', null);
+  return startSession(env, { id: uid }, safeNext(str(f, 'next')));
+}
+
+export async function creatorLogin(req, env, url) {
+  const f = await form(req);
+  if (!(await turnstileOk(env, f, req))) return creatorLoginPage(env, url, 'Please complete the bot check.');
+  const id = str(f, 'id');
+  const phone = normPhone(id), email = normEmail(id);
+  const u = await env.DB.prepare("SELECT * FROM users WHERE type='creator' AND ((phone IS NOT NULL AND phone=?) OR (email IS NOT NULL AND email=?))")
+    .bind(phone || '-', email || '-').first();
+  if (!u || !(await verifyPassword(str(f, 'password', 200), u.password_hash)))
+    return creatorLoginPage(env, url, 'Phone/email or password is not right.');
+  return startSession(env, u, safeNext(str(f, 'next')));
+}
+
+// ---------- Admin (Mindful Marketing staff) ----------
+function adminEmails(env) {
+  return String(env.ADMIN_EMAILS || '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
+}
+
+export function adminLoginPage(env, url, err) {
+  return authPage(env, {
+    title: 'Staff sign in', portal: 'Admin console', action: '/admin/login', err, info: wrongNote(url),
+    fields: `<label>Staff email</label><input name="email" type="email" required>
+      <label>Password</label><input name="password" type="password" required>
+      <details><summary class="hint">First time? Enter your one-time setup token</summary><label>Setup token</label><input name="setup_token" autocomplete="off"></details>
+      <p class="hint">First sign-in on an approved staff email needs the setup token and sets the password (min 12 characters).</p>`,
+    alt: `<a href="/">Back to MindAffiliate</a>`,
+  });
+}
+
+export async function adminLogin(req, env, url) {
+  const f = await form(req);
+  if (!(await turnstileOk(env, f, req))) return adminLoginPage(env, url, 'Please complete the bot check.');
+  const email = normEmail(str(f, 'email'));
+  const pw = str(f, 'password', 200);
+  if (!email || !adminEmails(env).includes(email)) return adminLoginPage(env, url, 'Not a staff account.');
+  let u = await env.DB.prepare("SELECT * FROM users WHERE type='admin' AND email=?").bind(email).first();
+  if (!u) {
+    const tok = str(f, 'setup_token', 200);
+    if (!env.ADMIN_SETUP_TOKEN || !safeEqual(tok, env.ADMIN_SETUP_TOKEN)) return adminLoginPage(env, url, 'First sign-in needs a valid setup token.');
+    if (pw.length < 12) return adminLoginPage(env, url, 'Choose a password of at least 12 characters.');
+    u = { id: rid() };
+    await env.DB.prepare('INSERT INTO users (id,type,email,name,password_hash,created_at) VALUES (?,?,?,?,?,?)')
+      .bind(u.id, 'admin', email, email.split('@')[0], await hashPassword(pw), now()).run();
+    await audit(env, u, 'admin.created', { email });
+  } else if (!(await verifyPassword(pw, u.password_hash))) {
+    return adminLoginPage(env, url, 'Email or password is not right.');
+  }
+  return startSession(env, u, '/admin');
+}
+
+export { HOME };
