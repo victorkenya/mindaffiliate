@@ -204,16 +204,19 @@ function adminEmails(env) {
   return String(env.ADMIN_EMAILS || '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
 }
 
-export function adminLoginPage(env, url, err) {
+export function adminLoginPage(env, url, err, firstTime = false) {
   return authPage(env, {
     title: 'Staff sign in', portal: 'Admin console', action: '/admin/login', err, info: wrongNote(url),
     fields: `<label for="f-email">Staff email</label><input id="f-email" name="email" type="email" required>
       <label for="f-password">Password</label><input id="f-password" name="password" type="password" required>
-      <details><summary class="hint">First time? Enter your one-time setup token</summary><label for="f-setup_token">Setup token</label><input id="f-setup_token" name="setup_token" autocomplete="off"></details>
+      <details${firstTime ? ' open' : ''}><summary class="hint">First time? Enter your one-time setup token</summary><label for="f-setup_token">Setup token</label><input id="f-setup_token" name="setup_token" autocomplete="off"></details>
       <p class="hint">First sign-in on an approved staff email needs the setup token and sets the password (min 12 characters).</p>`,
     alt: `<a href="/">Back to MindAffiliate</a>`,
   });
 }
+
+// Line breaks and spaces picked up while copying are not part of the token.
+const cleanToken = (t) => String(t || '').replace(/\s+/g, '');
 
 export async function adminLogin(req, env, url) {
   const f = await form(req);
@@ -223,9 +226,11 @@ export async function adminLogin(req, env, url) {
   if (!email || !adminEmails(env).includes(email)) return adminLoginPage(env, url, 'Not a staff account.');
   let u = await env.DB.prepare("SELECT * FROM users WHERE type='admin' AND email=?").bind(email).first();
   if (!u) {
-    const tok = str(f, 'setup_token', 200);
-    if (!env.ADMIN_SETUP_TOKEN || !safeEqual(tok, env.ADMIN_SETUP_TOKEN)) return adminLoginPage(env, url, 'First sign-in needs a valid setup token.');
-    if (pw.length < 12) return adminLoginPage(env, url, 'Choose a password of at least 12 characters.');
+    const want = cleanToken(env.ADMIN_SETUP_TOKEN);
+    const tok = cleanToken(str(f, 'setup_token'));
+    if (!tok) return adminLoginPage(env, url, 'The setup token was empty. Paste it below and enter your password again.', true);
+    if (!want || !safeEqual(tok, want)) return adminLoginPage(env, url, 'First sign-in needs a valid setup token. The one you entered does not match.', true);
+    if (pw.length < 12) return adminLoginPage(env, url, 'The setup token is right. Choose a password of at least 12 characters, and paste the token again.', true);
     u = { id: rid() };
     await env.DB.prepare('INSERT INTO users (id,type,email,name,password_hash,created_at) VALUES (?,?,?,?,?,?)')
       .bind(u.id, 'admin', email, email.split('@')[0], await hashPassword(pw), now()).run();

@@ -106,7 +106,8 @@ r = await admin('/admin/login', { method: 'POST', form: { email: 'nobody@x.com',
 ok(r.text.includes('Not a staff account'), 'non-staff email refused at admin login');
 const noToken = await admin('/admin/login', { method: 'POST', form: { email: NEW_ADMIN, password: 'adminpassword123' } });
 const badToken = await admin('/admin/login', { method: 'POST', form: { email: NEW_ADMIN, password: 'adminpassword123', setup_token: 'wrong-token' } });
-ok([noToken, badToken].every((x) => x.text.includes('valid setup token')), 'admin first sign-in without token refused');
+ok(noToken.text.includes('setup token was empty') && badToken.text.includes('valid setup token'), 'admin first sign-in without the right token refused');
+ok([noToken, badToken].every((x) => x.text.includes('<details open>')), 'setup token box stays open after a refused first sign-in');
 r = await admin('/admin/login', { method: 'POST', form: { email: ADMIN, password: 'adminpassword123', setup_token: process.env.ADMIN_SETUP_TOKEN || 'local-setup-token' } });
 ok(r.text.includes('MindAffiliate admin'), 'admin first sign-in');
 r = await admin('/admin/workspaces');
