@@ -48,6 +48,13 @@ Worker settings: vars `ENV_NAME`, `GO_BASE`, `ADMIN_EMAILS`, `TURNSTILE_SITEKEY`
 - **Tracking**: short links on go. (302 with `ma_click`, `ma_code` and UTMs), bot and duplicate-click flags, site snippet `/t.js` (stores the click for the campaign's attribution window, passed as `ma_days`, auto-tracks WhatsApp and call taps, fills hidden `ma_click` / `ma_code` form fields), intent endpoint `/e`, webhook `/api/v1/orders` (HMAC-SHA256 signed).
 - **Attribution**: discount code first, then click ID. A code sale must be dated inside the campaign dates, and if the order also carries that creator's click, the click must be inside the attribution window. A click sale needs a click inside the campaign dates and an order inside the window, so an order after the end date still counts if its click came before it. Dates without a time zone are read as Kenyan time, and `DD/MM/YYYY` as day first. Orders ruled out are saved without commission, and the webhook returns a `reason`. Pending or suspended workspaces' links still redirect but are not counted.
 
+## Password reset
+
+A creator who forgot their password messages us on WhatsApp. Staff open **Admin → Creators → Reset**, write how they confirmed who the creator is, and send the link they get to the contact on the account. The link works once, for 15 minutes; using it signs out every session of that account. The staff member and note go to the audit log.
+
+- The token sits after the `#` in the link, so browsers never send it in a URL and it stays out of request logs. Only its SHA-256 is stored (`password_resets`).
+- Reset pages use `Referrer-Policy: same-origin`, not `no-referrer`: with `no-referrer`, browsers post forms with `Origin: null` and the cross-site check blocks them.
+
 ## Develop
 
 ```bash
@@ -79,4 +86,4 @@ Secrets are already set on both Workers; `wrangler deploy` keeps them.
 - Agency multi-client switcher and white-label subdomains (Phase 3).
 - Plans, limits and software-fee invoicing; Zoho CRM sync (Phase 3).
 - Queues / Analytics Engine for very high click volume; D1 handles pilot volumes.
-- Password reset flow: for now an admin resets by support request.
+- Self-service password reset by email. For now staff issue a reset link for creators (see below); brand and staff accounts have no reset yet.

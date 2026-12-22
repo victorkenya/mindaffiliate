@@ -11,6 +11,7 @@ import { shortLink, intentEvent, snippet, webhook } from './track.js';
 import { brandRoutes } from './brand.js';
 import { creatorRoutes } from './creator.js';
 import { adminRoutes } from './admin.js';
+import { resetPage, resetSubmit } from './reset.js';
 import { landing, signinChooser, serveImage } from './landing.js';
 
 function notFound(user) {
@@ -56,6 +57,9 @@ export default {
     if (p === '/signin' && req.method === 'GET') return signinChooser(user);
     if (p === '/logout' && req.method === 'POST') return logout(req, env);
 
+    // Before the auth pages: a reset link must open whoever is signed in on this device.
+    if (p === '/reset') return req.method === 'POST' ? resetSubmit(req, env) : resetPage();
+
     // ---- Auth pages ----
     const authRoutes = {
       '/brand/login': [brandLoginPage, brandLogin, 'brand_user'],
@@ -91,8 +95,9 @@ export default {
     return notFound(user);
   },
 
-  // Daily housekeeping: drop expired sessions.
+  // Daily housekeeping: drop expired sessions and old reset links.
   async scheduled(event, env) {
     await env.DB.prepare('DELETE FROM sessions WHERE expires_at < ?').bind(Date.now()).run();
+    await env.DB.prepare('DELETE FROM password_resets WHERE created_at < ?').bind(Date.now() - 2 * 86400e3).run();
   },
 };

@@ -83,6 +83,8 @@ footer.foot a{color:var(--brand);font-weight:600}
 export const FLAGSHIP = 'https://mindfulmarketing.co.ke/';
 export const WHATSAPP = 'https://wa.me/254720430434?text=' + encodeURIComponent('Hi Mindful Marketing, I would like to know more about MindAffiliate.');
 
+export const WHATSAPP_RESET = 'https://wa.me/254720430434?text=' + encodeURIComponent('Hi Mindful Marketing, I forgot my MindAffiliate password.');
+
 const PUBLIC_NAV = [['/#how', 'How it works'], ['/#pricing', 'Pricing'], ['/signin', 'Sign in']];
 
 export function layout({ title, user, nav = [], active = '', body, flash, lang = 'en', portal = '', head = '', wide = false, description = '' }) {
