@@ -5,6 +5,7 @@ const CSS = `
 :root{--bg:#f6f5f0;--card:#fff;--ink:#1d2421;--muted:#5d6863;--line:#e3e1d8;--brand:#0f6b4f;--brand-ink:#fff;--brand-soft:#e4f1ea;--accent:#e0a526;--danger:#b4352b;--danger-soft:#fbe9e7;--warn-soft:#fdf3dc;--radius:12px}
 @media (prefers-color-scheme:dark){:root{--bg:#121614;--card:#1a201d;--ink:#e9eee9;--muted:#9aa7a0;--line:#2b3430;--brand:#3fb68b;--brand-ink:#08130e;--brand-soft:#1d3229;--accent:#f0b94a;--danger:#ef7b70;--danger-soft:#3a1f1c;--warn-soft:#3a3120}}
 *{box-sizing:border-box}
+html{scroll-padding-top:76px}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 a{color:var(--brand)}
 header.top{background:var(--card);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
@@ -76,7 +77,7 @@ footer.foot a{color:var(--brand);font-weight:600}
 .logo .ptl{font-size:12px;font-weight:500;color:var(--muted)}
 .cta-top{margin:0}
 .qr{width:150px;height:150px;background:#fff;padding:8px;border-radius:8px}.qr svg{width:100%;height:100%}
-@media (max-width:720px){header.top .in{gap:6px}nav.tabs{order:3;flex-basis:100%;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:0 -16px;padding:0 16px}nav.tabs::-webkit-scrollbar{display:none}nav.tabs a{white-space:nowrap}.who{margin-left:auto}.logo .ptl{display:none}.util-note{display:none}.cta-top{margin-left:auto}}
+@media (max-width:720px){html{scroll-padding-top:104px}header.top .in{gap:6px}nav.tabs{order:3;flex-basis:100%;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:0 -16px;padding:0 16px}nav.tabs::-webkit-scrollbar{display:none}nav.tabs a{white-space:nowrap}.who{margin-left:auto}.logo .ptl{display:none}.util-note{display:none}.cta-top{margin-left:auto}}
 `;
 
 export const FLAGSHIP = 'https://mindfulmarketing.co.ke/';
