@@ -75,8 +75,8 @@ function wrongNote(url) {
 export function brandLoginPage(env, url, err) {
   return authPage(env, {
     title: 'Brand sign in', portal: 'Brand portal', action: '/brand/login', err, info: wrongNote(url),
-    fields: `<label>Work email</label><input name="email" type="email" required autocomplete="email">
-             <label>Password</label><input name="password" type="password" required autocomplete="current-password">`,
+    fields: `<label for="f-email">Work email</label><input id="f-email" name="email" type="email" required autocomplete="email">
+             <label for="f-password">Password</label><input id="f-password" name="password" type="password" required autocomplete="current-password">`,
     alt: `New brand or agency? <a href="/brand/signup">Create a workspace</a> · Creator? <a href="/creator/login">Creator sign in</a>`,
   });
 }
@@ -84,11 +84,11 @@ export function brandLoginPage(env, url, err) {
 export function brandSignupPage(env, err) {
   return authPage(env, {
     title: 'Create brand workspace', portal: 'Brand portal', action: '/brand/signup', err,
-    fields: `<label>Brand or agency name</label><input name="workspace" required maxlength="80">
-      <label>Workspace type</label><select name="kind"><option value="brand">Brand</option><option value="agency">Agency (several client brands)</option></select>
-      <label>Your name</label><input name="name" required maxlength="80">
-      <label>Work email</label><input name="email" type="email" required autocomplete="email">
-      <label>Password</label><input name="password" type="password" required minlength="10" autocomplete="new-password">
+    fields: `<label for="f-workspace">Brand or agency name</label><input id="f-workspace" name="workspace" required maxlength="80">
+      <label for="f-kind">Workspace type</label><select id="f-kind" name="kind"><option value="brand">Brand</option><option value="agency">Agency (several client brands)</option></select>
+      <label for="f-name">Your name</label><input id="f-name" name="name" required maxlength="80">
+      <label for="f-email">Work email</label><input id="f-email" name="email" type="email" required autocomplete="email">
+      <label for="f-password">Password</label><input id="f-password" name="password" type="password" required minlength="10" autocomplete="new-password">
       <p class="hint">At least 10 characters. New workspaces are reviewed by Mindful Marketing before campaigns go live.</p>`,
     alt: `Already have a workspace? <a href="/brand/login">Sign in</a>`,
   });
@@ -133,8 +133,8 @@ export function creatorLoginPage(env, url, err) {
   return authPage(env, {
     title: 'Creator sign in', portal: 'Creator portal', action: '/creator/login', err, info: wrongNote(url),
     fields: `<input type="hidden" name="next" value="${esc(next)}">
-      <label>Phone number or email</label><input name="id" required autocomplete="username" placeholder="07xx xxx xxx">
-      <label>Password</label><input name="password" type="password" required autocomplete="current-password">`,
+      <label for="f-id">Phone number or email</label><input id="f-id" name="id" required autocomplete="username" placeholder="07xx xxx xxx">
+      <label for="f-password">Password</label><input id="f-password" name="password" type="password" required autocomplete="current-password">`,
     alt: `New creator? <a href="/creator/signup${next ? '?next=' + encodeURIComponent(next) : ''}">Join free</a> · Brand? <a href="/brand/login">Brand sign in</a>`,
   });
 }
@@ -144,14 +144,14 @@ export function creatorSignupPage(env, url, err) {
   return authPage(env, {
     title: 'Join as a creator', portal: 'Creator portal', action: '/creator/signup', err,
     fields: `<input type="hidden" name="next" value="${esc(next)}">
-      <label>Full name</label><input name="name" required maxlength="80">
-      <label>Phone number (M-Pesa line)</label><input name="phone" placeholder="07xx xxx xxx" autocomplete="tel">
-      <label>Email (optional if you gave a phone)</label><input name="email" type="email" autocomplete="email">
-      <div class="row"><div><label>County</label><input name="county" maxlength="40" placeholder="Nairobi"></div>
-      <div><label>Niche</label><input name="niche" maxlength="60" placeholder="Tech, beauty, food..."></div></div>
-      <label>TikTok / Instagram handle</label><input name="handle" maxlength="80" placeholder="@yourname">
-      <label>Language</label><select name="lang"><option value="en">English</option><option value="sw">Kiswahili</option></select>
-      <label>Password</label><input name="password" type="password" required minlength="8" autocomplete="new-password">
+      <label for="f-name">Full name</label><input id="f-name" name="name" required maxlength="80">
+      <label for="f-phone">Phone number (M-Pesa line)</label><input id="f-phone" name="phone" placeholder="07xx xxx xxx" autocomplete="tel">
+      <label for="f-email">Email (optional if you gave a phone)</label><input id="f-email" name="email" type="email" autocomplete="email">
+      <div class="row"><div><label for="f-county">County</label><input id="f-county" name="county" maxlength="40" placeholder="Nairobi"></div>
+      <div><label for="f-niche">Niche</label><input id="f-niche" name="niche" maxlength="60" placeholder="Tech, beauty, food..."></div></div>
+      <label for="f-handle">TikTok / Instagram handle</label><input id="f-handle" name="handle" maxlength="80" placeholder="@yourname">
+      <label for="f-lang">Language</label><select id="f-lang" name="lang"><option value="en">English</option><option value="sw">Kiswahili</option></select>
+      <label for="f-password">Password</label><input id="f-password" name="password" type="password" required minlength="8" autocomplete="new-password">
       <p class="hint">Free for creators, always.</p>`,
     alt: `Already joined? <a href="/creator/login">Sign in</a>`,
   });
@@ -206,9 +206,9 @@ function adminEmails(env) {
 export function adminLoginPage(env, url, err) {
   return authPage(env, {
     title: 'Staff sign in', portal: 'Admin console', action: '/admin/login', err, info: wrongNote(url),
-    fields: `<label>Staff email</label><input name="email" type="email" required>
-      <label>Password</label><input name="password" type="password" required>
-      <details><summary class="hint">First time? Enter your one-time setup token</summary><label>Setup token</label><input name="setup_token" autocomplete="off"></details>
+    fields: `<label for="f-email">Staff email</label><input id="f-email" name="email" type="email" required>
+      <label for="f-password">Password</label><input id="f-password" name="password" type="password" required>
+      <details><summary class="hint">First time? Enter your one-time setup token</summary><label for="f-setup_token">Setup token</label><input id="f-setup_token" name="setup_token" autocomplete="off"></details>
       <p class="hint">First sign-in on an approved staff email needs the setup token and sets the password (min 12 characters).</p>`,
     alt: `<a href="/">Back to MindAffiliate</a>`,
   });

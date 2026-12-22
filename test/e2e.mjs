@@ -41,6 +41,14 @@ ok(r.text.includes('https://mindfulmarketing.co.ke/?ref=ma-util') && r.text.incl
 r = await anon('/brand', { follow: false });
 ok(r.status === 303 && r.loc === '/brand/login', 'brand portal requires login');
 
+// Every sign-in and sign-up field has a label tied to it
+for (const [path, count] of [['/brand/login', 2], ['/brand/signup', 5], ['/creator/login', 2], ['/creator/signup', 8], ['/admin/login', 3]]) {
+  r = await anon(path);
+  const labels = [...r.text.matchAll(/<label\b([^>]*)>/g)].map((m) => m[1].match(/\bfor="([^"]+)"/)?.[1]);
+  const ids = [...r.text.matchAll(/<[a-z][^>]*?\sid="([^"]+)"/g)].map((m) => m[1]);
+  ok(labels.length === count && labels.every((id) => id && ids.filter((x) => x === id).length === 1), `${path}: all ${count} fields have a linked label`);
+}
+
 // Brand signup
 r = await brand('/brand/signup', { method: 'POST', form: { workspace: 'Test Brand ' + tag, kind: 'brand', name: 'Bea Brand', email: `bea+${tag}@test.co.ke`, password: 'supersecret123' } });
 ok(r.text.includes('Attribution dashboard') && r.text.includes('waiting for Mindful Marketing'), 'brand signup → dashboard with pending banner');
