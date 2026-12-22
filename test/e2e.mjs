@@ -5,6 +5,8 @@ const BASE = process.argv[2] || 'http://localhost:8787';
 const LOCAL = BASE.includes('localhost');
 const ip = (v) => (LOCAL ? { 'CF-Connecting-IP': v } : {});
 const ADMIN = process.env.ADMIN_EMAIL || 'admin@example.com';
+// Listed in ADMIN_EMAILS (wrangler.jsonc) but never given an account, so its sign-in is a first sign-in on every run.
+const NEW_ADMIN = 'first-signin@example.com';
 let fails = 0;
 const ok = (cond, msg) => { console.log(`${cond ? 'PASS' : 'FAIL'}  ${msg}`); if (!cond) fails++; };
 
@@ -63,7 +65,7 @@ ok(!!joinCode && !!campId, 'join code issued: ' + joinCode);
 // Creator joins via link before signup
 r = await creator(`/creator/join/${joinCode}`, { follow: false });
 ok(r.status === 303 && r.loc.startsWith('/creator/signup?next='), 'join link sends new creator to signup');
-r = await creator('/creator/signup', { method: 'POST', form: { name: 'Anna Wanjiku', phone: '07' + tag.slice(-8).replace(/\D/g, '1').padEnd(8, '2').slice(0, 8), password: 'creatorpass1', county: 'Nairobi', niche: 'Home', handle: '@anna', lang: 'en', next: `/creator/join/${joinCode}` } });
+r = await creator('/creator/signup', { method: 'POST', form: { name: 'Anna Wanjiku', phone: '07' + String(crypto.randomInt(1e8)).padStart(8, '0'), password: 'creatorpass1', county: 'Nairobi', niche: 'Home', handle: '@anna', lang: 'en', next: `/creator/join/${joinCode}` } });
 ok(r.text.includes('Black Friday') && r.text.includes('Join'), 'creator signup → returns to campaign join page');
 r = await creator('/creator/join', { method: 'POST', form: { code: joinCode } });
 ok(r.text.includes('Request sent') && r.text.includes('Waiting for brand approval'), 'creator join request pending');
@@ -91,6 +93,7 @@ r = await creator('/creator');
 const slug = r.text.match(/\/r\/([a-z0-9]{7})"/)?.[1];
 const code = r.text.match(/value="(BF-ANNA-[A-Z0-9]{4})"/)?.[1];
 ok(!!slug && !!code, `creator sees link ${slug} and code ${code}`);
+const slug2 = (await creator2('/creator')).text.match(/\/r\/([a-z0-9]{7})"/)[1];
 
 // Click while workspace pending: redirects but not counted
 r = await anon(`/r/${slug}?p=tiktok`, { follow: false, headers: { 'User-Agent': 'Mozilla/5.0 (iPhone)' } });
@@ -99,8 +102,9 @@ ok(r.status === 302 && r.loc === 'https://example.com/bf', 'pending workspace: l
 // Admin approves workspace
 r = await admin('/admin/login', { method: 'POST', form: { email: 'nobody@x.com', password: 'whateverpassword' } });
 ok(r.text.includes('Not a staff account'), 'non-staff email refused at admin login');
-r = await admin('/admin/login', { method: 'POST', form: { email: ADMIN, password: 'adminpassword123' } });
-ok(r.text.includes('valid setup token'), 'admin first sign-in without token refused');
+const noToken = await admin('/admin/login', { method: 'POST', form: { email: NEW_ADMIN, password: 'adminpassword123' } });
+const badToken = await admin('/admin/login', { method: 'POST', form: { email: NEW_ADMIN, password: 'adminpassword123', setup_token: 'wrong-token' } });
+ok([noToken, badToken].every((x) => x.text.includes('valid setup token')), 'admin first sign-in without token refused');
 r = await admin('/admin/login', { method: 'POST', form: { email: ADMIN, password: 'adminpassword123', setup_token: process.env.ADMIN_SETUP_TOKEN || 'local-setup-token' } });
 ok(r.text.includes('MindAffiliate admin'), 'admin first sign-in');
 r = await admin('/admin/workspaces');
@@ -116,7 +120,9 @@ const clickId = loc.searchParams.get('ma_click');
 ok(r.status === 302 && clickId && loc.searchParams.get('ma_code') === code && loc.searchParams.get('utm_source') === 'tiktok', 'active link redirects with click id, code and UTMs');
 await anon(`/r/${slug}?p=tiktok`, { follow: false, headers: { 'User-Agent': 'Mozilla/5.0 (iPhone)', ...ip('1.1.1.1') } }); // duplicate (same IP)
 await anon(`/r/${slug}`, { follow: false, headers: { 'User-Agent': 'facebookexternalhit/1.1' } }); // bot
-await anon(`/r/${slug}`, { follow: false, headers: { 'User-Agent': 'Mozilla/5.0 Instagram 300.0', ...ip('2.2.2.2') } });
+// Instagram click on the second creator's link: duplicates are per link and IP, and on staging every click can share one IP
+await anon(`/r/${slug2}`, { follow: false, headers: { 'User-Agent': 'Mozilla/5.0 Instagram 300.0', ...ip('2.2.2.2') } });
+if (LOCAL) await anon(`/r/${slug}`, { follow: false, headers: { 'User-Agent': 'Mozilla/5.0 (iPhone)', ...ip('2.2.2.2') } }); // same link, other IP: counts
 r = await anon('/r/nosuch1', { follow: false });
 ok(r.status === 404, 'unknown slug → 404');
 await new Promise((s) => setTimeout(s, 800));
@@ -234,9 +240,11 @@ ok(r.text.includes('(0 attributed') && r.text.includes('1 had a creator'), 'CSV 
   clock += 2 * 86400e3; const z = visit(''); ok(z.input === '' && z.click === null, 'snippet forgets code and click after the window');
 }
 
-// Dashboard numbers: valid clicks 4 (tiktok + instagram + two rule tests), commission 10% of 70,000 = 7,000
+// Dashboard numbers: commission 10% of 70,000 = 7,000. Valid clicks: tiktok, instagram, two rule tests = 4, plus one more:
+// locally the click from another IP; on staging the repeat click, only if it left through a different IP than the first.
 r = await brand('/brand');
-ok(LOCAL ? /Valid clicks<\/div><div class="v">4</.test(r.text) : /Valid clicks<\/div><div class="v">[1-4]</.test(r.text), 'dashboard valid clicks exclude bot and duplicate');
+const valid = Number(r.text.match(/Valid clicks<\/div><div class="v">(\d+)</)?.[1]);
+ok(LOCAL ? valid === 5 : valid === 4 || valid === 5, 'dashboard valid clicks exclude bot and duplicate');
 ok(r.text.includes('KES 7,000'), 'dashboard commission KES 7,000');
 ok(r.text.includes('tiktok') && r.text.includes('instagram'), 'platform breakdown');
 

@@ -59,7 +59,7 @@ node test/e2e.mjs                      # end-to-end checks against localhost
 ```
 
 Against staging: `NODE_USE_ENV_PROXY=1 ADMIN_SETUP_TOKEN=<staging token> node test/e2e.mjs https://mindaffiliate-staging.victormurithi.workers.dev`
-(on a shared database, re-runs report two expected failures: the admin already exists, and all test clicks share one IP).
+(safe to re-run on the shared database: every check should pass. `first-signin@example.com` must stay in staging's `ADMIN_EMAILS` and never get an account, because the test uses it to check that a first sign-in needs the setup token).
 
 ## Deploy
 
