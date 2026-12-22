@@ -14,6 +14,17 @@ MindAffiliate proves which creator drove which sale. It never collects, holds or
 | Creator portal | /creator/login · /creator/signup |
 | Admin console | /admin/login (staff emails in `ADMIN_EMAILS`; first sign-in needs `ADMIN_SETUP_TOKEN`) |
 
+## Cross-navigation with mindfulmarketing.co.ke
+
+- **Flagship → MindAffiliate:** "MindAffiliate" tab (pill + "New" badge) in the flagship header, a full-width row in its mobile drawer, and "MindAffiliate portal" in its footer, all linking to `https://affiliate.mindfulmarketing.co.ke/?ref=mm-nav` (`ref=mm-footer` from the footer).
+  The flagship has no source repository, so `flagship/patch_nav.py` patches its compiled Vite bundle (`flagship/original/` is the pre-patch build). **If the flagship is ever rebuilt and redeployed, re-run the patch** or add the item in its source.
+- **MindAffiliate → flagship:** utility bar on every page ("← Mindful Marketing", `?ref=ma-util`), "by Mindful Marketing" under the logo, and footer links (`?ref=ma-footer`).
+
+## Homepage
+
+Brand-first hero (Higgsfield photography, `public/images/`, served from the `FILES` KV namespace at `/img/*`), sample-data dashboard card, proof strip, how it works, pricing cards, Kenya comparison, FAQ, CTA band. `/signin` lets visitors choose brand or creator sign-in.
+The hero photo is AI-generated: never caption it, name the person or place it next to a testimonial.
+
 ## Cloudflare resources (account "Victormurithi@gmail.com's Account")
 
 | Resource | Name |
@@ -23,6 +34,8 @@ MindAffiliate proves which creator drove which sale. It never collects, holds or
 | D1 (production) | `mindaffiliate-prod` · fcfa70d3-6eab-4bac-a27e-3e979bf2f968 |
 | D1 (staging) | `mindaffiliate-staging` · 9450e6e0-20fd-49dc-b785-7b3a513ab228 |
 | Turnstile widget | `MindAffiliate` (production sign-up and login forms) |
+| KV namespace | `mindaffiliate-files` · f7a1f96356344b9fbdc3e33e51648e70 (hero images under `img/`, deploy artefacts, flagship backups) |
+| Upload Worker | `mindaffiliate-uploader` (workers.dev **disabled**; token-protected PUT into the KV namespace, used to move build files to Cloudflare. Re-enable its workers.dev URL and rotate `UPLOAD_TOKEN` before using it again) |
 | Cron | daily 03:17 UTC, deletes expired sessions |
 
 Worker settings: vars `ENV_NAME`, `GO_BASE`, `ADMIN_EMAILS`, `TURNSTILE_SITEKEY`; secrets `IP_SALT`, `ADMIN_SETUP_TOKEN`, `TURNSTILE_SECRET`.
@@ -32,8 +45,8 @@ Worker settings: vars `ENV_NAME`, `GO_BASE`, `ADMIN_EMAILS`, `TURNSTILE_SITEKEY`
 - **Brand portal**: campaigns (percent or flat KES commission, attribution window, dates, brief, disclosure, leaderboard toggle), creator join link and approval, per-creator link and discount code, attribution dashboard (clicks, intent taps, sales, commission, by creator, by platform, per day), sales intake (CSV upload, single sale / M-Pesa reference, signed webhook), refunds, monthly statements with locked order lists, "mark paid", team seats (owner, marketer, finance), tracking setup page.
 - **Creator portal** (mobile-first, English / Kiswahili): join by code or link, links per platform, discount code, QR code, brief, performance by platform and campaign, leaderboards, earnings owed, statements, disputes, profile.
 - **Admin console**: approve / suspend workspaces and set plans, creator list, fraud review (bot and duplicate-click patterns, code leakage), audit log.
-- **Tracking**: short links on go. (302 with `ma_click`, `ma_code` and UTMs), bot and duplicate-click flags, site snippet `/t.js` (stores the click for 60 days, auto-tracks WhatsApp and call taps, fills hidden `ma_click` / `ma_code` form fields), intent endpoint `/e`, webhook `/api/v1/orders` (HMAC-SHA256 signed).
-- **Attribution**: discount code first, then click ID within the campaign window. Pending or suspended workspaces' links still redirect but are not counted.
+- **Tracking**: short links on go. (302 with `ma_click`, `ma_code` and UTMs), bot and duplicate-click flags, site snippet `/t.js` (stores the click for the campaign's attribution window, passed as `ma_days`, auto-tracks WhatsApp and call taps, fills hidden `ma_click` / `ma_code` form fields), intent endpoint `/e`, webhook `/api/v1/orders` (HMAC-SHA256 signed).
+- **Attribution**: discount code first, then click ID. A code sale must be dated inside the campaign dates, and if the order also carries that creator's click, the click must be inside the attribution window. A click sale needs a click inside the campaign dates and an order inside the window, so an order after the end date still counts if its click came before it. Dates without a time zone are read as Kenyan time, and `DD/MM/YYYY` as day first. Orders ruled out are saved without commission, and the webhook returns a `reason`. Pending or suspended workspaces' links still redirect but are not counted.
 
 ## Develop
 
@@ -42,7 +55,7 @@ npm install
 printf 'ADMIN_SETUP_TOKEN=local-setup-token\n' > .dev.vars
 npx wrangler d1 execute mindaffiliate-staging --local --file schema.sql
 npx wrangler dev --port 8787 --local
-node test/e2e.mjs                      # 48 end-to-end checks against localhost
+node test/e2e.mjs                      # end-to-end checks against localhost
 ```
 
 Against staging: `NODE_USE_ENV_PROXY=1 ADMIN_SETUP_TOKEN=<staging token> node test/e2e.mjs https://mindaffiliate-staging.victormurithi.workers.dev`
