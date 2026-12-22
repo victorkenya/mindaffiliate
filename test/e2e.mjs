@@ -1,5 +1,6 @@
 // End-to-end smoke test. Usage: node test/e2e.mjs [baseUrl]
 import crypto from 'node:crypto';
+import http from 'node:http';
 import { execFileSync } from 'node:child_process';
 
 const BASE = process.argv[2] || 'http://localhost:8787';
@@ -45,7 +46,7 @@ r = await anon('/brand', { follow: false });
 ok(r.status === 303 && r.loc === '/brand/login', 'brand portal requires login');
 
 // Every sign-in and sign-up field has a label tied to it
-for (const [path, count] of [['/brand/login', 2], ['/brand/signup', 5], ['/creator/login', 2], ['/creator/signup', 8], ['/admin/login', 3]]) {
+for (const [path, count] of [['/brand/login', 2], ['/brand/signup', 5], ['/creator/login', 2], ['/creator/signup', 8], ['/admin/login', 3], ['/brand/forgot', 1], ['/creator/forgot', 1]]) {
   r = await anon(path);
   const labels = [...r.text.matchAll(/<label\b([^>]*)>/g)].map((m) => m[1].match(/\bfor="([^"]+)"/)?.[1]);
   const ids = [...r.text.matchAll(/<[a-z][^>]*?\sid="([^"]+)"/g)].map((m) => m[1]);
@@ -309,6 +310,56 @@ ok(r.text.includes('marked paid'), 'creator sees marked paid');
     const late = tokenIn(await issue(admin, 'Expiry ' + tag));
     db(`UPDATE password_resets SET expires_at=${Date.now() - 1000} WHERE token_hash='${crypto.createHash('sha256').update(late).digest('hex')}'`);
     ok((await save(late, 'brand-new-4')).status === 400 && (await login(client(), 'brand-new-1')).text.includes('My campaigns'), 'expired link refused');
+  }
+}
+
+// Password reset: by email. Locally a stand-in for Resend catches the emails; on staging only the replies are checked.
+{
+  const email = `reset+${tag}@test.co.ke`;
+  const session = client();
+  await session('/brand/signup', { method: 'POST', form: { workspace: 'Reset ' + tag, kind: 'brand', name: 'Rita', email, password: 'forgotten-22' } });
+  const net = () => ip(`10.${[1, 2, 3].map(() => crypto.randomInt(256)).join('.')}`); // a new connection each time, locally
+  const ask = (id, headers = net(), portal = 'brand') => anon(`/${portal}/forgot`, { method: 'POST', form: { id }, headers });
+  const inbox = [];
+  const resend = LOCAL && http.createServer((q, a) => {
+    let b = ''; q.on('data', (d) => { b += d; });
+    q.on('end', () => { inbox.push({ auth: q.headers.authorization, ...JSON.parse(b) }); a.end('{"id":"1"}'); });
+  }).listen(8799);
+  const settle = () => new Promise((s) => setTimeout(s, 700));
+
+  const known = await ask(email), unknown = await ask(`nobody+${tag}@test.co.ke`);
+  ok(known.text === unknown.text && known.status === unknown.status && [200, 429].includes(known.status), 'known and unknown accounts get the same reply');
+  if (LOCAL) {
+    await settle();
+    ok(inbox.length === 1 && inbox[0].to[0] === email && inbox[0].auth === 'Bearer test' && inbox[0].from.endsWith('@notify.mindfulmarketing.co.ke>'), 'only the real account is emailed');
+    const tokenOf = (m) => m?.text.match(/\/reset#([0-9a-f]{64})\n/)?.[1];
+    const save = (token, password) => anon('/reset', { method: 'POST', form: { token, password, confirm: password }, follow: false });
+    await ask(email); await settle();
+    const [first, second] = inbox.map(tokenOf);
+    ok(!!first && !!second && inbox[1].html.includes(second), 'email carries the link in text and HTML');
+    ok((await save(first, 'brand-new-22')).status === 400, 'a second request cancels the first email');
+    ok((await save(second, 'nine-char')).text.includes('at least 10'), 'brand password needs 10 characters');
+    r = await save(second, 'brand-new-22');
+    ok(r.status === 303 && r.loc === '/brand/login?reset=1', 'emailed link sets a new brand password');
+    ok((await session('/brand', { follow: false })).status === 303, 'emailed reset signs out existing sessions');
+    ok((await client()('/brand/login', { method: 'POST', form: { email, password: 'brand-new-22' } })).text.includes('Attribution dashboard'), 'brand signs in with the new password');
+    await ask(email); await ask(email); await settle();
+    ok(inbox.length === 3, 'at most 3 emails an hour per account');
+    ok((await save(tokenOf(inbox[2]), 'brand-new-33')).status === 303, 'a request over the limit leaves the last link working');
+
+    const phone = '07' + String(crypto.randomInt(1e8)).padStart(8, '0');
+    await client()('/creator/signup', { method: 'POST', form: { name: 'Phone only', phone, password: 'creatorpass3', lang: 'en' } });
+    await ask(phone, net(), 'creator'); await ask(`baraka+${tag}@test.co.ke`, net(), 'brand'); await settle();
+    ok(inbox.length === 3, 'no email for a phone-only creator, or for a creator on the brand page');
+    await ask(`baraka+${tag}@test.co.ke`, net(), 'creator'); await settle();
+    ok(inbox.length === 4 && inbox[3].to[0] === `baraka+${tag}@test.co.ke`, 'creator with an email is emailed');
+
+    const one = net();
+    const burst = await Promise.all(Array.from({ length: 12 }, (_, i) => ask(`burst${i}+${tag}@test.co.ke`, one)));
+    ok(burst.filter((x) => x.status === 200).length === 10 && burst.filter((x) => x.status === 429).length === 2, 'at most 10 requests an hour per connection');
+    r = await admin('/admin/audit');
+    ok(r.text.includes('password_reset.requested') && r.text.includes('too many requests') && !inbox.some((m) => r.text.includes(tokenOf(m))), 'audit log records requests and limits, never the token');
+    resend.close();
   }
 }
 

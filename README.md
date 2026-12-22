@@ -38,7 +38,7 @@ The hero photo is AI-generated: never caption it, name the person or place it ne
 | Upload Worker | `mindaffiliate-uploader` (workers.dev **disabled**; token-protected PUT into the KV namespace, used to move build files to Cloudflare. Re-enable its workers.dev URL and rotate `UPLOAD_TOKEN` before using it again) |
 | Cron | daily 03:17 UTC, deletes expired sessions |
 
-Worker settings: vars `ENV_NAME`, `GO_BASE`, `ADMIN_EMAILS`, `TURNSTILE_SITEKEY`; secrets `IP_SALT`, `ADMIN_SETUP_TOKEN`, `TURNSTILE_SECRET`.
+Worker settings: vars `ENV_NAME`, `GO_BASE`, `ADMIN_EMAILS`, `TURNSTILE_SITEKEY`; secrets `IP_SALT`, `ADMIN_SETUP_TOKEN`, `TURNSTILE_SECRET`, `RESEND_API_KEY`.
 
 ## What v1 does (Phase 1 of the Grand Strategy)
 
@@ -50,7 +50,9 @@ Worker settings: vars `ENV_NAME`, `GO_BASE`, `ADMIN_EMAILS`, `TURNSTILE_SITEKEY`
 
 ## Password reset
 
-A creator who forgot their password messages us on WhatsApp. Staff open **Admin → Creators → Reset**, write how they confirmed who the creator is, and send the link they get to the contact on the account. The link works once, for 15 minutes; using it signs out every session of that account. The staff member and note go to the audit log.
+**By email:** "Forgot password?" on the brand and creator sign-in pages emails a link that works once, for 30 minutes. The page gives the same answer whether or not the account exists. Limits: 3 requests an hour per account, 10 per connection. Email goes through Resend from `notify.mindfulmarketing.co.ke` and needs the `RESEND_API_KEY` secret on each Worker; without it nothing is sent and the audit log says so. **Keep click and open tracking off for that domain in Resend:** tracking rewrites the link through Resend's servers.
+
+**By staff, for creators who joined without an email:** they message us on WhatsApp. Staff open **Admin → Creators → Reset**, write how they confirmed who the creator is, and send the link they get to the contact on the account. The link works once, for 15 minutes; using it signs out every session of that account. The staff member and note go to the audit log.
 
 - The token sits after the `#` in the link, so browsers never send it in a URL and it stays out of request logs. Only its SHA-256 is stored (`password_resets`).
 - Reset pages use `Referrer-Policy: same-origin`, not `no-referrer`: with `no-referrer`, browsers post forms with `Origin: null` and the cross-site check blocks them.
@@ -59,7 +61,7 @@ A creator who forgot their password messages us on WhatsApp. Staff open **Admin 
 
 ```bash
 npm install
-printf 'ADMIN_SETUP_TOKEN=local-setup-token\n' > .dev.vars
+printf 'ADMIN_SETUP_TOKEN=local-setup-token\nRESEND_API_KEY=test\nRESEND_URL=http://localhost:8799/emails\n' > .dev.vars  # the test catches emails on 8799
 npx wrangler d1 execute mindaffiliate-staging --local --file schema.sql
 npx wrangler dev --port 8787 --local
 node test/e2e.mjs                      # end-to-end checks against localhost
@@ -81,9 +83,9 @@ Secrets are already set on both Workers; `wrangler deploy` keeps them.
 
 ## Not in v1 yet (from the roadmap)
 
-- SMS / email one-time codes (needs Africa's Talking and an email sender); v1 uses passwords.
+- SMS one-time codes (needs Africa's Talking); v1 uses passwords.
 - Shopify app and WooCommerce plugin (Phase 2); the signed webhook covers custom shops today.
 - Agency multi-client switcher and white-label subdomains (Phase 3).
 - Plans, limits and software-fee invoicing; Zoho CRM sync (Phase 3).
 - Queues / Analytics Engine for very high click volume; D1 handles pilot volumes.
-- Self-service password reset by email. For now staff issue a reset link for creators (see below); brand and staff accounts have no reset yet.
+- Password reset for staff accounts: brand and creator accounts have one (see Password reset).

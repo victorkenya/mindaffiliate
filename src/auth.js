@@ -3,7 +3,7 @@ import {
   rid, now, esc, html, redirect, form, str, parseCookies, hashPassword, verifyPassword,
   normEmail, normPhone, audit, safeEqual,
 } from './lib.js';
-import { layout, turnstile, WHATSAPP_RESET } from './views.js';
+import { layout, turnstile } from './views.js';
 
 const COOKIE = 'ma_sess';
 const SESSION_DAYS = 14;
@@ -35,7 +35,7 @@ export async function logout(req, env) {
   return redirect('/', { 'Set-Cookie': `${COOKIE}=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0` });
 }
 
-async function turnstileOk(env, f, req) {
+export async function turnstileOk(env, f, req) {
   if (!env.TURNSTILE_SECRET) return true;
   const token = str(f, 'cf-turnstile-response', 4000);
   if (!token) return false;
@@ -56,12 +56,12 @@ export function requireType(user, type) {
   return null;
 }
 
-function authPage(env, { title, portal, fields, action, alt, err, info, lang = 'en' }) {
+export function authPage(env, { title, portal, fields, action, alt, err, info, lang = 'en', status = 200 }) {
   const body = `<div class="auth"><div class="card"><h1>${esc(title)}</h1>
   ${err ? `<div class="flash err">${esc(err)}</div>` : ''}${info ? `<div class="flash warn">${esc(info)}</div>` : ''}
   <form method="post" action="${action}">${fields}${turnstile(env)}<button style="width:100%">${esc(title)}</button></form>
   <p class="hint" style="margin-top:14px">${alt}</p></div></div>`;
-  return html(layout({ title, body, portal, lang }));
+  return html(layout({ title, body, portal, lang }), status);
 }
 
 function wrongNote(url) {
@@ -78,7 +78,7 @@ export function brandLoginPage(env, url, err) {
     title: 'Brand sign in', portal: 'Brand portal', action: '/brand/login', err, info: wrongNote(url),
     fields: `<label for="f-email">Work email</label><input id="f-email" name="email" type="email" required autocomplete="email">
              <label for="f-password">Password</label><input id="f-password" name="password" type="password" required autocomplete="current-password">`,
-    alt: `New brand or agency? <a href="/brand/signup">Create a workspace</a> · Creator? <a href="/creator/login">Creator sign in</a>`,
+    alt: `New brand or agency? <a href="/brand/signup">Create a workspace</a> · Creator? <a href="/creator/login">Creator sign in</a><br><a href="/brand/forgot">Forgot password?</a>`,
   });
 }
 
@@ -136,7 +136,7 @@ export function creatorLoginPage(env, url, err) {
     fields: `<input type="hidden" name="next" value="${esc(next)}">
       <label for="f-id">Phone number or email</label><input id="f-id" name="id" required autocomplete="username" placeholder="07xx xxx xxx">
       <label for="f-password">Password</label><input id="f-password" name="password" type="password" required autocomplete="current-password">`,
-    alt: `New creator? <a href="/creator/signup${next ? '?next=' + encodeURIComponent(next) : ''}">Join free</a> · Brand? <a href="/brand/login">Brand sign in</a><br>Forgot your password? <a href="${WHATSAPP_RESET}" rel="noopener">Message us on WhatsApp</a>`,
+    alt: `New creator? <a href="/creator/signup${next ? '?next=' + encodeURIComponent(next) : ''}">Join free</a> · Brand? <a href="/brand/login">Brand sign in</a><br><a href="/creator/forgot">Forgot password?</a>`,
   });
 }
 
