@@ -56,13 +56,13 @@ ${list([
     '<b>Creators</b> see their own results and statements. If a brand turns on the leaderboard, other creators in that campaign see your first name and number of sales.',
     '<b>Our staff</b> see what they need to approve brands, prevent fraud and give support.',
     '<b>Cloudflare</b> hosts the service and runs the check that you are not a bot.',
-    `${gap('email provider')} will send password reset emails, once that feature exists.`,
+    '<b>Resend</b> sends password reset emails, so it receives the email address on the account.',
     '<b>Authorities</b>, where the law requires it.',
   ])}
 <p>We do not sell personal data.</p>
 
 <h2>5. Storage outside Kenya</h2>
-<p>Cloudflare may process data on servers outside Kenya. We rely on ${gap('the transfer being necessary for our contract with you, and safeguards in our agreement with Cloudflare, under section 48 of the Act: counsel to confirm')}.</p>
+<p>Cloudflare and Resend may process data on servers outside Kenya. We rely on ${gap('the transfer being necessary for our contract with you, and safeguards in our agreements with them, under section 48 of the Act: counsel to confirm')}.</p>
 
 <h2>6. Cookies and site storage</h2>
 ${list([
