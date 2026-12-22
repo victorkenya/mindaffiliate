@@ -6,7 +6,7 @@
   "workers_dev": true,
   "observability": { "enabled": true },
   "triggers": { "crons": ["17 3 * * *"] },
-  "vars": { "ENV_NAME": "staging", "ADMIN_EMAILS": "admin@example.com" },
+  "vars": { "ENV_NAME": "staging", "ADMIN_EMAILS": "admin@example.com,first-signin@example.com" },
   "kv_namespaces": [{ "binding": "FILES", "id": "f7a1f96356344b9fbdc3e33e51648e70" }],
   "d1_databases": [{ "binding": "DB", "database_name": "mindaffiliate-staging", "database_id": "9450e6e0-20fd-49dc-b785-7b3a513ab228" }],
   "env": {
