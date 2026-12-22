@@ -1,5 +1,5 @@
 // Transactional email through Resend.
-const FROM = 'MindAffiliate <no-reply@notify.mindfulmarketing.co.ke>';
+const FROM = 'MindAffiliate <no-reply@mindfulmarketing.co.ke>';
 
 // Returns null when Resend accepted the email, otherwise a short reason that is safe to log.
 export async function sendEmail(env, { to, subject, text, html }) {

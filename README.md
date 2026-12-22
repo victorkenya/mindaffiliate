@@ -50,7 +50,7 @@ Worker settings: vars `ENV_NAME`, `GO_BASE`, `ADMIN_EMAILS`, `TURNSTILE_SITEKEY`
 
 ## Password reset
 
-**By email:** "Forgot password?" on the brand and creator sign-in pages emails a link that works once, for 30 minutes. The page gives the same answer whether or not the account exists. Limits: 3 requests an hour per account, 10 per connection. Email goes through Resend from `notify.mindfulmarketing.co.ke` and needs the `RESEND_API_KEY` secret on each Worker; without it nothing is sent and the audit log says so. **Keep click and open tracking off for that domain in Resend:** tracking rewrites the link through Resend's servers.
+**By email:** "Forgot password?" on the brand and creator sign-in pages emails a link that works once, for 30 minutes. The page gives the same answer whether or not the account exists. Limits: 3 requests an hour per account, 10 per connection. Email goes through Resend from `no-reply@mindfulmarketing.co.ke` and needs the `RESEND_API_KEY` secret on each Worker; without it nothing is sent and the audit log says so. **Keep click and open tracking off for that domain in Resend:** tracking rewrites the link through Resend's servers.
 
 **By staff, for creators who joined without an email:** they message us on WhatsApp. Staff open **Admin → Creators → Reset**, write how they confirmed who the creator is, and send the link they get to the contact on the account. The link works once, for 15 minutes; using it signs out every session of that account. The staff member and note go to the audit log.
 

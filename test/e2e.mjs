@@ -315,7 +315,7 @@ ok(r.text.includes('marked paid'), 'creator sees marked paid');
 
 // Password reset: by email. Locally a stand-in for Resend catches the emails; on staging only the replies are checked.
 {
-  const email = `reset+${tag}@test.co.ke`;
+  const email = `delivered+${tag}@resend.dev`; // Resend's own test address: staging sends for real
   const session = client();
   await session('/brand/signup', { method: 'POST', form: { workspace: 'Reset ' + tag, kind: 'brand', name: 'Rita', email, password: 'forgotten-22' } });
   const net = () => ip(`10.${[1, 2, 3].map(() => crypto.randomInt(256)).join('.')}`); // a new connection each time, locally
@@ -331,7 +331,7 @@ ok(r.text.includes('marked paid'), 'creator sees marked paid');
   ok(known.text === unknown.text && known.status === unknown.status && [200, 429].includes(known.status), 'known and unknown accounts get the same reply');
   if (LOCAL) {
     await settle();
-    ok(inbox.length === 1 && inbox[0].to[0] === email && inbox[0].auth === 'Bearer test' && inbox[0].from.endsWith('@notify.mindfulmarketing.co.ke>'), 'only the real account is emailed');
+    ok(inbox.length === 1 && inbox[0].to[0] === email && inbox[0].auth === 'Bearer test' && inbox[0].from.endsWith('@mindfulmarketing.co.ke>'), 'only the real account is emailed');
     const tokenOf = (m) => m?.text.match(/\/reset#([0-9a-f]{64})\n/)?.[1];
     const save = (token, password) => anon('/reset', { method: 'POST', form: { token, password, confirm: password }, follow: false });
     await ask(email); await settle();
