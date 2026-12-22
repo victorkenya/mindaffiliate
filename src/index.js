@@ -11,7 +11,7 @@ import { shortLink, intentEvent, snippet, webhook } from './track.js';
 import { brandRoutes } from './brand.js';
 import { creatorRoutes } from './creator.js';
 import { adminRoutes } from './admin.js';
-import { resetPage, resetSubmit } from './reset.js';
+import { resetPage, resetSubmit, forgotPage, forgotSubmit } from './reset.js';
 import { landing, signinChooser, serveImage } from './landing.js';
 import { prepareLegal, legalVisible, privacyPage, termsPage } from './legal.js';
 import { cleanup } from './cleanup.js';
@@ -64,6 +64,10 @@ export default {
 
     // Before the auth pages: a reset link must open whoever is signed in on this device.
     if (p === '/reset') return req.method === 'POST' ? resetSubmit(req, env) : resetPage();
+    if ((m = p.match(/^\/(brand|creator)\/forgot$/))) {
+      const type = m[1] === 'brand' ? 'brand_user' : 'creator';
+      return req.method === 'POST' ? forgotSubmit(req, env, ctx, url, type) : forgotPage(env, type);
+    }
 
     // ---- Auth pages ----
     const authRoutes = {
