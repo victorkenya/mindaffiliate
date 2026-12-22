@@ -4,7 +4,7 @@ import {
   periodEnd, currentPeriod, hashPassword, normEmail,
 } from './lib.js';
 import { layout, copyField, kpi, table, bars, statusBadge } from './views.js';
-import { ingestOrder, parseCsv, PLATFORMS } from './track.js';
+import { ingestOrder, parseCsv, PLATFORMS, REASONS } from './track.js';
 
 const NAV = [
   ['/brand', 'Dashboard'], ['/brand/campaigns', 'Campaigns'], ['/brand/orders', 'Sales'],
@@ -195,7 +195,7 @@ async function campaignView(env, user, url, id) {
     <div class="card"><h3>Rules</h3><table>
       <tr><th>Landing page</th><td><a href="${esc(c.landing_url)}" target="_blank" rel="noopener">${esc(c.landing_url)}</a></td></tr>
       <tr><th>Commission</th><td>${c.rule_type === 'percent' ? `${c.rule_value}% of confirmed sale value` : `${kes(c.rule_value)} per confirmed sale or lead`}</td></tr>
-      <tr><th>Attribution</th><td>Discount code first; otherwise last click within ${c.window_days} days</td></tr>
+      <tr><th>Attribution</th><td>Discount code first, for sales dated within the campaign. Otherwise the last click, for ${c.window_days} days after it</td></tr>
       <tr><th>Dates</th><td>${c.starts_at ? fmtDate(c.starts_at) : 'Now'} → ${c.ends_at ? fmtDate(c.ends_at) : 'open'}</td></tr>
       <tr><th>Leaderboard</th><td>${c.leaderboard ? 'Shown to creators' : 'Hidden'}</td></tr></table>
       <div style="margin-top:10px">${statusForm}</div></div>
@@ -272,15 +272,16 @@ async function ordersCsv(req, env, user) {
   }
   const rows = parseCsv(text);
   if (!rows.length) return redirect('/brand/orders?err=' + encodeURIComponent('No rows found in the CSV.'));
-  const counts = { created: 0, attributed: 0, duplicate: 0, refunded: 0, error: 0 };
+  const counts = { created: 0, attributed: 0, duplicate: 0, refunded: 0, error: 0, outside: 0 };
   for (const r of rows) {
     const res = await ingestOrder(env, user.workspace_id, r, 'csv', user);
     counts[res.status] = (counts[res.status] || 0) + 1;
     if (res.attributed && res.status === 'created') counts.attributed++;
+    if (res.reason) counts.outside++;
   }
   await audit(env, user, 'orders.csv', counts);
   return redirect('/brand/orders?ok=' + encodeURIComponent(
-    `Imported ${counts.created} new orders (${counts.attributed} attributed to creators). ${counts.duplicate} already existed, ${counts.refunded} refunds, ${counts.error} skipped.`));
+    `Imported ${counts.created} new orders (${counts.attributed} attributed to creators). ${counts.duplicate} already existed, ${counts.refunded} refunds, ${counts.error} skipped.${counts.outside ? ` ${counts.outside} had a creator's code or click but fell outside the campaign dates or attribution window, so no commission was added.` : ''}`));
 }
 
 async function ordersManual(req, env, user) {
@@ -289,7 +290,7 @@ async function ordersManual(req, env, user) {
   const res = await ingestOrder(env, user.workspace_id, {
     order_ref: str(f, 'order_ref', 120), value: str(f, 'value'), code: str(f, 'code', 40), ordered_at: str(f, 'ordered_at'),
   }, 'manual', user);
-  const msg = res.status === 'created' ? (res.attributed ? 'Sale added and attributed by ' + res.method + '.' : 'Sale added, but no creator matched that code.')
+  const msg = res.status === 'created' ? (res.attributed ? 'Sale added and attributed by ' + res.method + '.' : res.reason ? `Sale added without commission: ${REASONS[res.reason]}.` : 'Sale added, but no creator matched that code.')
     : res.status === 'duplicate' ? 'That order ID already exists.' : res.error || 'Could not add the sale.';
   return redirect('/brand/orders?' + (res.status === 'created' ? 'ok=' : 'err=') + encodeURIComponent(msg));
 }
@@ -384,7 +385,7 @@ async function setupPage(env, user, url) {
   const owner = user.role === 'owner';
   const tag = `<script src="${url.origin}/t.js" async></script>`;
   const body = `<h1>Tracking setup</h1>
-  <div class="card"><h3>1. Add the snippet to your website</h3><p>Paste this before <code>&lt;/head&gt;</code> on every page (or in Google Tag Manager). It remembers the creator's click for 60 days, counts WhatsApp and call taps as intent events, and fills any hidden form field named <code>ma_click</code> or <code>ma_code</code> so your order form captures the creator.</p>
+  <div class="card"><h3>1. Add the snippet to your website</h3><p>Paste this before <code>&lt;/head&gt;</code> on every page (or in Google Tag Manager). It remembers the creator's click for the campaign's attribution window, counts WhatsApp and call taps as intent events, and fills any hidden form field named <code>ma_click</code> or <code>ma_code</code> so your order form captures the creator.</p>
   ${copyField('snip', tag)}
   <p class="hint">Custom intents: add <code>data-ma-intent="add_to_cart"</code> (or <code>lead</code>, <code>checkout_start</code>) to any button, or call <code>MindAffiliate.track('lead')</code>.</p></div>
   <div class="card"><h3>2. Send confirmed sales</h3>

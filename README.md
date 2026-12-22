@@ -45,8 +45,8 @@ Worker settings: vars `ENV_NAME`, `GO_BASE`, `ADMIN_EMAILS`, `TURNSTILE_SITEKEY`
 - **Brand portal**: campaigns (percent or flat KES commission, attribution window, dates, brief, disclosure, leaderboard toggle), creator join link and approval, per-creator link and discount code, attribution dashboard (clicks, intent taps, sales, commission, by creator, by platform, per day), sales intake (CSV upload, single sale / M-Pesa reference, signed webhook), refunds, monthly statements with locked order lists, "mark paid", team seats (owner, marketer, finance), tracking setup page.
 - **Creator portal** (mobile-first, English / Kiswahili): join by code or link, links per platform, discount code, QR code, brief, performance by platform and campaign, leaderboards, earnings owed, statements, disputes, profile.
 - **Admin console**: approve / suspend workspaces and set plans, creator list, fraud review (bot and duplicate-click patterns, code leakage), audit log.
-- **Tracking**: short links on go. (302 with `ma_click`, `ma_code` and UTMs), bot and duplicate-click flags, site snippet `/t.js` (stores the click for 60 days, auto-tracks WhatsApp and call taps, fills hidden `ma_click` / `ma_code` form fields), intent endpoint `/e`, webhook `/api/v1/orders` (HMAC-SHA256 signed).
-- **Attribution**: discount code first, then click ID within the campaign window. Pending or suspended workspaces' links still redirect but are not counted.
+- **Tracking**: short links on go. (302 with `ma_click`, `ma_code` and UTMs), bot and duplicate-click flags, site snippet `/t.js` (stores the click for the campaign's attribution window, passed as `ma_days`, auto-tracks WhatsApp and call taps, fills hidden `ma_click` / `ma_code` form fields), intent endpoint `/e`, webhook `/api/v1/orders` (HMAC-SHA256 signed).
+- **Attribution**: discount code first, then click ID. A code sale must be dated inside the campaign dates, and if the order also carries that creator's click, the click must be inside the attribution window. A click sale needs a click inside the campaign dates and an order inside the window, so an order after the end date still counts if its click came before it. Dates without a time zone are read as Kenyan time, and `DD/MM/YYYY` as day first. Orders ruled out are saved without commission, and the webhook returns a `reason`. Pending or suspended workspaces' links still redirect but are not counted.
 
 ## Develop
 
@@ -55,7 +55,7 @@ npm install
 printf 'ADMIN_SETUP_TOKEN=local-setup-token\n' > .dev.vars
 npx wrangler d1 execute mindaffiliate-staging --local --file schema.sql
 npx wrangler dev --port 8787 --local
-node test/e2e.mjs                      # 48 end-to-end checks against localhost
+node test/e2e.mjs                      # end-to-end checks against localhost
 ```
 
 Against staging: `NODE_USE_ENV_PROXY=1 ADMIN_SETUP_TOKEN=<staging token> node test/e2e.mjs https://mindaffiliate-staging.victormurithi.workers.dev`

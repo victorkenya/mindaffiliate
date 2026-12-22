@@ -140,9 +140,95 @@ ok(r.text.includes('attributed by code'), 'manual M-Pesa ref sale attributed');
 r = await brand('/brand/orders/csv', { method: 'POST', form: { text: `order_ref,value,status\nQKX123ABC,1000,refunded` } });
 ok(r.text.includes('1 refunds'), 'refund reverses unlocked commission');
 
-// Dashboard numbers: valid clicks 2 (tiktok + instagram), commission 10% of 70,000 = 7,000
+// Commission rules: campaign dates and attribution window
+const day = (n) => new Date(Date.now() + 3 * 3600e3 + n * 86400e3).toISOString().slice(0, 10); // Kenyan calendar date
+const at = (n) => new Date(Date.now() + n * 86400e3).toISOString();
+async function send(orders) {
+  const b = JSON.stringify({ orders });
+  const s = crypto.createHmac('sha256', secret).update(b).digest('hex');
+  const res = await anon('/api/v1/orders', { method: 'POST', body: b, headers: { 'Content-Type': 'application/json', 'X-MA-Workspace': wid, 'X-MA-Signature': s } });
+  return Object.fromEntries(JSON.parse(res.text).results.map((x) => [x.order_ref, x]));
+}
+async function ruleCampaign(name, prefix, extra) {
+  const c = await brand('/brand/campaigns', { method: 'POST', form: { name, landing_url: 'https://example.com/r', rule_type: 'flat', rule_value: '0', window_days: '7', code_prefix: prefix, ...extra } });
+  const id = c.text.match(/action="\/brand\/campaigns\/(\w+)\/status"/)[1];
+  await creator('/creator/join', { method: 'POST', form: { code: c.text.match(/Join code: <b class="mono">([A-Z0-9]+)</)[1] } });
+  const v = await brand(`/brand/campaigns/${id}`);
+  await brand(`/brand/campaigns/${id}/members/${v.text.match(/members\/(\w+)"/)[1]}`, { method: 'POST', form: { status: 'approved' } });
+  const h = await creator('/creator');
+  const card = h.text.split('<div class="card">').find((t) => t.includes(`>${name} `) || t.includes(`<h3>${name}`));
+  return { slug: card.match(/\/r\/([a-z0-9]{7})"/)[1], code: card.match(new RegExp(`value="(${prefix}-[A-Z0-9-]+)"`))[1] };
+}
+const why = (x) => x.attributed ? x.method : x.reason;
+
+const endsToday = await ruleCampaign('Ends today', 'END', { starts_at: day(-3), ends_at: day(0) });
+r = await anon(`/r/${endsToday.slug}`, { follow: false, headers: { 'User-Agent': 'Mozilla/5.0 (iPhone)', ...ip('3.3.3.3') } });
+const endClick = new URL(r.loc).searchParams.get('ma_click');
+ok(new URL(r.loc).searchParams.get('ma_days') === '7', 'link passes the attribution window to the site snippet');
+await new Promise((s) => setTimeout(s, 800));
+const E = endsToday.code;
+let o = await send([
+  { order_ref: 'R-first', code: E, ordered_at: day(-3) },
+  { order_ref: 'R-last', code: E, ordered_at: day(0) },
+  { order_ref: 'R-dmy', code: E, ordered_at: day(-1).split('-').reverse().join('/') },
+  { order_ref: 'R-late', code: E, ordered_at: `${day(0)} 23:30` },
+  { order_ref: 'R-early', code: E, ordered_at: day(-4) },
+  { order_ref: 'R-after', code: E, ordered_at: day(1) },
+  { order_ref: 'R-sameday', click_id: endClick, ordered_at: day(0) },
+  { order_ref: 'R-click-after', code: E, click_id: endClick, ordered_at: at(3) },
+  { order_ref: 'R-click-old', code: E, click_id: endClick, ordered_at: at(8) },
+]);
+ok(why(o['R-first']) === 'code' && why(o['R-last']) === 'code' && why(o['R-late']) === 'code', 'code sale on the first and last campaign day earns');
+ok(why(o['R-dmy']) === 'code', 'DD/MM/YYYY order date read as day first');
+ok(why(o['R-early']) === 'before_campaign_start', 'code sale before the start date does not earn');
+ok(why(o['R-after']) === 'after_campaign_end', 'code sale after the end date does not earn');
+ok(why(o['R-sameday']) === 'click', 'click sale with a date-only order on the same day earns');
+ok(why(o['R-click-after']) === 'click', 'order after the end date earns when its click came before the end');
+ok(!o['R-click-old'].attributed, 'order after the end date and the window does not earn');
+
+const openEnd = await ruleCampaign('Open ended', 'OPN', {});
+r = await anon(`/r/${openEnd.slug}`, { follow: false, headers: { 'User-Agent': 'Mozilla/5.0 (iPhone)', ...ip('4.4.4.4') } });
+const openClick = new URL(r.loc).searchParams.get('ma_click');
+await new Promise((s) => setTimeout(s, 800));
+o = await send([
+  { order_ref: 'W-in', code: openEnd.code, click_id: openClick, ordered_at: at(6) },
+  { order_ref: 'W-out', code: openEnd.code, click_id: openClick, ordered_at: at(8) },
+  { order_ref: 'W-typed', code: openEnd.code, ordered_at: at(8) },
+]);
+ok(why(o['W-in']) === 'code', 'code with a click inside the window earns');
+ok(why(o['W-out']) === 'outside_attribution_window', 'code with a click older than the window does not earn');
+ok(why(o['W-typed']) === 'code', 'code given without any click earns while the campaign runs');
+
+const future = await ruleCampaign('Starts later', 'FUT', { starts_at: day(2) });
+r = await anon(`/r/${future.slug}`, { follow: false, headers: { 'User-Agent': 'Mozilla/5.0 (iPhone)', ...ip('5.5.5.5') } });
+ok(r.status === 302 && r.loc === 'https://example.com/r', 'link before the start date redirects without tracking');
+r = await brand('/brand/orders/manual', { method: 'POST', form: { order_ref: 'F-1', value: '500', code: future.code } });
+ok(r.text.includes('before the campaign started'), 'manual sale explains why no commission was added');
+r = await brand('/brand/orders/csv', { method: 'POST', form: { text: `order_ref,value,code,date\nF-2,500,${future.code},${day(0)}` } });
+ok(r.text.includes('(0 attributed') && r.text.includes('1 had a creator'), 'CSV import reports sales outside the rules');
+
+// Site snippet forgets the creator when the window closes
+{
+  const src = (await anon('/t.js')).text;
+  const store = {}; let clock = Date.now();
+  const visit = (search) => {
+    const input = { name: 'ma_code', value: '' };
+    const document = { cookie: '', readyState: 'complete', addEventListener() {}, querySelectorAll: (q) => (q.includes('ma_code') ? [input] : []) };
+    const localStorage = { getItem: (k) => store[k] ?? null, setItem: (k, v) => { store[k] = v; }, removeItem: (k) => { delete store[k]; } };
+    class D extends Date { static now() { return clock; } }
+    const window = {};
+    new Function('window', 'document', 'localStorage', 'location', 'navigator', 'Date', src)(window, document, localStorage, { search }, {}, D);
+    return { input: input.value, click: window.MindAffiliate.clickId(), cookie: document.cookie };
+  };
+  const a = visit('?ma_click=abcdefgh1&ma_code=BF-X&ma_days=7');
+  ok(a.input === 'BF-X' && a.cookie.includes('max-age=604800'), 'snippet fills the code and keeps it for the campaign window');
+  clock += 6 * 86400e3; ok(visit('').input === 'BF-X', 'snippet still fills the code on day 6');
+  clock += 2 * 86400e3; const z = visit(''); ok(z.input === '' && z.click === null, 'snippet forgets code and click after the window');
+}
+
+// Dashboard numbers: valid clicks 4 (tiktok + instagram + two rule tests), commission 10% of 70,000 = 7,000
 r = await brand('/brand');
-ok(LOCAL ? /Valid clicks<\/div><div class="v">2</.test(r.text) : /Valid clicks<\/div><div class="v">[12]</.test(r.text), 'dashboard valid clicks exclude bot and duplicate');
+ok(LOCAL ? /Valid clicks<\/div><div class="v">4</.test(r.text) : /Valid clicks<\/div><div class="v">[1-4]</.test(r.text), 'dashboard valid clicks exclude bot and duplicate');
 ok(r.text.includes('KES 7,000'), 'dashboard commission KES 7,000');
 ok(r.text.includes('tiktok') && r.text.includes('instagram'), 'platform breakdown');
 

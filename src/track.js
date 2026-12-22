@@ -29,7 +29,7 @@ export async function shortLink(req, env, ctx, slug) {
   const url = new URL(req.url);
   const row = await env.DB.prepare(
     `SELECT m.id AS mid, m.status AS mstatus, m.code, m.creator_id, c.id AS cid, c.landing_url, c.status AS cstatus,
-            c.name AS cname, c.ends_at, w.status AS wstatus
+            c.name AS cname, c.starts_at, c.ends_at, c.window_days, w.status AS wstatus
        FROM memberships m JOIN campaigns c ON c.id = m.campaign_id JOIN workspaces w ON w.id = c.workspace_id
       WHERE m.slug = ?`
   ).bind(slug.toLowerCase()).first();
@@ -38,7 +38,7 @@ export async function shortLink(req, env, ctx, slug) {
       <body style="font:16px system-ui;padding:40px;text-align:center"><h1>Link not found</h1><p>This MindAffiliate link does not exist or has been removed.</p></body>`, 404);
   }
   const dest = new URL(row.landing_url);
-  const live = row.mstatus === 'approved' && row.cstatus === 'active' && row.wstatus === 'active' && (!row.ends_at || row.ends_at > now());
+  const live = row.mstatus === 'approved' && row.cstatus === 'active' && row.wstatus === 'active' && (!row.starts_at || row.starts_at <= now()) && (!row.ends_at || row.ends_at > now());
   if (!live) return Response.redirect(dest.toString(), 302); // never break a creator's link; just don't count it
 
   const ua = req.headers.get('User-Agent') || '';
@@ -59,6 +59,7 @@ export async function shortLink(req, env, ctx, slug) {
 
   dest.searchParams.set('ma_click', clickId);
   dest.searchParams.set('ma_code', row.code);
+  dest.searchParams.set('ma_days', String(row.window_days)); // tells the site snippet when to forget this click
   if (!dest.searchParams.has('utm_source')) dest.searchParams.set('utm_source', platform);
   if (!dest.searchParams.has('utm_medium')) dest.searchParams.set('utm_medium', 'affiliate');
   if (!dest.searchParams.has('utm_campaign')) dest.searchParams.set('utm_campaign', row.cname.toLowerCase().replace(/[^a-z0-9]+/g, '-'));
@@ -94,11 +95,12 @@ export async function intentEvent(req, env) {
 }
 
 export function snippet(env, origin) {
-  const js = `/* MindAffiliate site snippet v1 */
+  const js = `/* MindAffiliate site snippet v2 */
 (function(){var K='ma_click',C='ma_code',E=${JSON.stringify(origin + '/e')};
 function q(n){try{return new URLSearchParams(location.search).get(n)}catch(e){return null}}
-function save(k,v){try{localStorage.setItem(k,JSON.stringify({v:v,t:Date.now()}))}catch(e){}document.cookie=k+'='+encodeURIComponent(v)+';path=/;max-age=5184000;samesite=lax'}
-function load(k){try{var o=JSON.parse(localStorage.getItem(k)||'null');if(o&&o.v)return o.v}catch(e){}var m=document.cookie.match(new RegExp('(?:^|; )'+k+'=([^;]*)'));return m?decodeURIComponent(m[1]):null}
+var D=parseInt(q('ma_days'),10);if(!(D>=1&&D<=90))D=30;
+function save(k,v){try{localStorage.setItem(k,JSON.stringify({v:v,x:Date.now()+D*864e5}))}catch(e){}document.cookie=k+'='+encodeURIComponent(v)+';path=/;max-age='+D*86400+';samesite=lax'}
+function load(k){try{var o=JSON.parse(localStorage.getItem(k)||'null');if(o&&o.v){if(o.x>Date.now())return o.v;localStorage.removeItem(k)}}catch(e){}var m=document.cookie.match(new RegExp('(?:^|; )'+k+'=([^;]*)'));return m?decodeURIComponent(m[1]):null}
 var c=q(K),d=q(C);if(c)save(K,c);if(d)save(C,d);
 function fill(){var cl=load(K),cd=load(C);document.querySelectorAll('input[name="ma_click"]').forEach(function(i){if(cl&&!i.value)i.value=cl});document.querySelectorAll('input[name="ma_code"],input[data-ma-code]').forEach(function(i){if(cd&&!i.value)i.value=cd})}
 function track(kind){var cl=load(K);if(!cl)return;var u=E+'?c='+encodeURIComponent(cl)+'&k='+encodeURIComponent(kind);if(navigator.sendBeacon){navigator.sendBeacon(u)}else{fetch(u,{method:'POST',keepalive:true,mode:'cors'})}}
@@ -115,34 +117,70 @@ export function commissionFor(campaign, value) {
   return Number(campaign.rule_value) || 0;
 }
 
-async function findByCode(env, workspaceId, code) {
-  return env.DB.prepare(
-    `SELECT m.id AS mid, m.creator_id, c.* FROM memberships m JOIN campaigns c ON c.id = m.campaign_id
-      WHERE c.workspace_id = ? AND upper(m.code) = upper(?) AND m.status = 'approved' LIMIT 1`
-  ).bind(workspaceId, code).first();
+// When an order happened, as a range: a bare date could be any time that day in Kenya (UTC+3).
+// `at` is what gets stored; `from` and `to` are what the campaign rules are checked against.
+const DAY = 86400e3;
+export function orderTime(raw) {
+  let s = String(raw || '').trim();
+  const dmy = s.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})(.*)$/); // Kenyan day-first dates, not US month-first
+  if (dmy) s = `${dmy[3]}-${dmy[2].padStart(2, '0')}-${dmy[1].padStart(2, '0')}${dmy[4]}`;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) {
+    const from = Date.parse(s + 'T00:00:00+03:00');
+    if (!Number.isNaN(from)) return { at: Date.parse(s), from, to: from + DAY - 1 };
+  }
+  if (/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(s)) s = s.replace(' ', 'T') + '+03:00'; // no time zone given: Kenyan time
+  const t = s ? Date.parse(s) : NaN;
+  const at = Number.isNaN(t) ? now() : t;
+  return { at, from: at, to: at };
 }
 
-async function findByClick(env, workspaceId, clickId, orderedAt) {
-  return env.DB.prepare(
+const clickInWindow = (clickTs, windowDays, when) => when.to >= clickTs - 3600e3 && when.from <= clickTs + windowDays * DAY;
+
+// Both finders return {match} when the creator earns, or {reason} when a rule rules them out.
+// Code sales: the order must fall inside the campaign dates. If the order also carries this creator's
+// own click, that click must still be inside the attribution window.
+async function findByCode(env, workspaceId, code, clickId, when) {
+  const r = await env.DB.prepare(
+    `SELECT m.id AS mid, m.creator_id, k.ts AS click_ts, c.* FROM memberships m JOIN campaigns c ON c.id = m.campaign_id
+       LEFT JOIN clicks k ON k.id = ? AND k.membership_id = m.id
+      WHERE c.workspace_id = ? AND upper(m.code) = upper(?) AND m.status = 'approved' LIMIT 1`
+  ).bind(clickId || '', workspaceId, code).first();
+  if (!r) return {};
+  if (r.starts_at && when.to < r.starts_at) return { reason: 'before_campaign_start' };
+  if (r.ends_at && when.from > r.ends_at) return { reason: 'after_campaign_end' };
+  if (r.click_ts && !clickInWindow(r.click_ts, r.window_days, when)) return { reason: 'outside_attribution_window' };
+  return { match: r };
+}
+
+// Click sales: the click must fall inside the campaign dates and the order inside the attribution window.
+// An order placed after the end date still counts if its click came before the end.
+async function findByClick(env, workspaceId, clickId, when) {
+  const r = await env.DB.prepare(
     `SELECT m.id AS mid, m.creator_id, k.ts AS click_ts, c.* FROM clicks k
        JOIN memberships m ON m.id = k.membership_id JOIN campaigns c ON c.id = m.campaign_id
       WHERE k.id = ? AND c.workspace_id = ? AND k.is_bot = 0 AND m.status = 'approved'`
-  ).bind(clickId, workspaceId).first().then((r) => {
-    if (!r) return null;
-    const ageDays = (orderedAt - r.click_ts) / 86400e3;
-    return ageDays >= -1 / 24 && ageDays <= r.window_days ? r : null;
-  });
+  ).bind(clickId, workspaceId).first();
+  if (!r) return {};
+  if (r.starts_at && r.click_ts < r.starts_at) return { reason: 'before_campaign_start' };
+  if (r.ends_at && r.click_ts > r.ends_at) return { reason: 'after_campaign_end' };
+  if (!clickInWindow(r.click_ts, r.window_days, when)) return { reason: 'outside_attribution_window' };
+  return { match: r };
 }
 
-// Ingest one order. Returns {status, attributed, creator?}
+export const REASONS = {
+  before_campaign_start: 'the sale is dated before the campaign started',
+  after_campaign_end: 'the sale is dated after the campaign ended',
+  outside_attribution_window: "the creator's click is outside the attribution window",
+};
+
+// Ingest one order. Returns {status, attributed, method?, reason?}
 export async function ingestOrder(env, workspaceId, o, source, actor) {
   const ref = String(o.order_ref || '').trim().slice(0, 120);
   if (!ref) return { status: 'error', error: 'order_ref is required' };
   const value = Math.max(0, Number(o.value) || 0);
   const code = o.code ? String(o.code).trim().slice(0, 40) : null;
   const clickId = o.click_id ? String(o.click_id).trim().slice(0, 40) : null;
-  let orderedAt = o.ordered_at ? Date.parse(o.ordered_at) : NaN;
-  if (Number.isNaN(orderedAt)) orderedAt = now();
+  const when = orderTime(o.ordered_at);
   const status = o.status === 'refunded' ? 'refunded' : 'confirmed';
 
   const existing = await env.DB.prepare('SELECT * FROM orders WHERE workspace_id=? AND order_ref=?').bind(workspaceId, ref).first();
@@ -160,21 +198,27 @@ export async function ingestOrder(env, workspaceId, o, source, actor) {
     return { status: 'duplicate', attributed: false };
   }
 
-  let match = null, method = null;
-  if (code) { match = await findByCode(env, workspaceId, code); if (match) method = 'code'; }
-  if (!match && clickId) { match = await findByClick(env, workspaceId, clickId, orderedAt); if (match) method = 'click'; }
+  let match = null, method = null, reason;
+  if (code) {
+    const r = await findByCode(env, workspaceId, code, clickId, when);
+    if (r.match) { match = r.match; method = 'code'; } else reason = r.reason;
+  }
+  if (!match && clickId) {
+    const r = await findByClick(env, workspaceId, clickId, when);
+    if (r.match) { match = r.match; method = 'click'; } else reason = reason || r.reason;
+  }
 
   const oid = rid();
   const stmts = [
     env.DB.prepare('INSERT INTO orders (id,workspace_id,campaign_id,order_ref,code,click_id,value,status,source,ordered_at,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)')
-      .bind(oid, workspaceId, match?.id || null, ref, code, clickId, value, status, source, orderedAt, now()),
+      .bind(oid, workspaceId, match?.id || null, ref, code, clickId, value, status, source, when.at, now()),
   ];
   if (match && status === 'confirmed') {
     stmts.push(env.DB.prepare('INSERT INTO attributions (order_id,membership_id,campaign_id,creator_id,method,commission) VALUES (?,?,?,?,?,?)')
       .bind(oid, match.mid, match.id, match.creator_id, method, commissionFor(match, value)));
   }
   await env.DB.batch(stmts);
-  return { status: 'created', attributed: !!(match && status === 'confirmed'), method };
+  return { status: 'created', attributed: !!(match && status === 'confirmed'), method, reason: match ? undefined : reason };
 }
 
 // Signed webhook: POST /api/v1/orders
