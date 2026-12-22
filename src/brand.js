@@ -212,7 +212,7 @@ async function memberUpdate(req, env, user, cid, mid) {
   const f = await form(req);
   const s = str(f, 'status');
   if (s === 'removed') {
-    const used = await env.DB.prepare('SELECT 1 FROM clicks WHERE membership_id=? LIMIT 1').bind(mid).first();
+    const used = await env.DB.prepare('SELECT 1 FROM clicks WHERE membership_id=?1 UNION ALL SELECT 1 FROM attributions WHERE membership_id=?1 LIMIT 1').bind(mid).first();
     if (used) await env.DB.prepare("UPDATE memberships SET status='paused' WHERE id=? AND campaign_id=?").bind(mid, c.id).run();
     else await env.DB.prepare('DELETE FROM memberships WHERE id=? AND campaign_id=?').bind(mid, c.id).run();
   } else if (['approved', 'paused'].includes(s)) {

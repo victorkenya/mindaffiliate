@@ -12,6 +12,8 @@ import { brandRoutes } from './brand.js';
 import { creatorRoutes } from './creator.js';
 import { adminRoutes } from './admin.js';
 import { landing, signinChooser, serveImage } from './landing.js';
+import { prepareLegal, legalVisible, privacyPage, termsPage } from './legal.js';
+import { cleanup } from './cleanup.js';
 
 function notFound(user) {
   return html(layout({ title: 'Not found', user, body: '<div class="card"><h1>Page not found</h1><p><a href="/">Go home</a></p></div>' }), 404);
@@ -28,6 +30,7 @@ export default {
     const url = new URL(req.url);
     const p = url.pathname;
     const host = url.hostname;
+    prepareLegal(env);
 
     // ---- Short-link host ----
     if (host.startsWith('go.')) {
@@ -54,6 +57,8 @@ export default {
 
     if (p === '/' && req.method === 'GET') return landing(user);
     if (p === '/signin' && req.method === 'GET') return signinChooser(user);
+    if (p === '/privacy' && req.method === 'GET' && legalVisible(env)) return privacyPage(user);
+    if (p === '/terms' && req.method === 'GET' && legalVisible(env)) return termsPage(user);
     if (p === '/logout' && req.method === 'POST') return logout(req, env);
 
     // ---- Auth pages ----
@@ -91,8 +96,7 @@ export default {
     return notFound(user);
   },
 
-  // Daily housekeeping: drop expired sessions.
   async scheduled(event, env) {
-    await env.DB.prepare('DELETE FROM sessions WHERE expires_at < ?').bind(Date.now()).run();
+    await cleanup(env);
   },
 };

@@ -36,7 +36,7 @@ The hero photo is AI-generated: never caption it, name the person or place it ne
 | Turnstile widget | `MindAffiliate` (production sign-up and login forms) |
 | KV namespace | `mindaffiliate-files` · f7a1f96356344b9fbdc3e33e51648e70 (hero images under `img/`, deploy artefacts, flagship backups) |
 | Upload Worker | `mindaffiliate-uploader` (workers.dev **disabled**; token-protected PUT into the KV namespace, used to move build files to Cloudflare. Re-enable its workers.dev URL and rotate `UPLOAD_TOKEN` before using it again) |
-| Cron | daily 03:17 UTC, deletes expired sessions |
+| Cron | daily 03:17 UTC (`src/cleanup.js`): deletes expired sessions, clicks and intent taps older than 13 months, and audit log entries older than 24 months |
 
 Worker settings: vars `ENV_NAME`, `GO_BASE`, `ADMIN_EMAILS`, `TURNSTILE_SITEKEY`; secrets `IP_SALT`, `ADMIN_SETUP_TOKEN`, `TURNSTILE_SECRET`.
 
@@ -48,6 +48,13 @@ Worker settings: vars `ENV_NAME`, `GO_BASE`, `ADMIN_EMAILS`, `TURNSTILE_SITEKEY`
 - **Tracking**: short links on go. (302 with `ma_click`, `ma_code` and UTMs), bot and duplicate-click flags, site snippet `/t.js` (stores the click for the campaign's attribution window, passed as `ma_days`, auto-tracks WhatsApp and call taps, fills hidden `ma_click` / `ma_code` form fields), intent endpoint `/e`, webhook `/api/v1/orders` (HMAC-SHA256 signed).
 - **Attribution**: discount code first, then click ID. A code sale must be dated inside the campaign dates, and if the order also carries that creator's click, the click must be inside the attribution window. A click sale needs a click inside the campaign dates and an order inside the window, so an order after the end date still counts if its click came before it. Dates without a time zone are read as Kenyan time, and `DD/MM/YYYY` as day first. Orders ruled out are saved without commission, and the webhook returns a `reason`. Pending or suspended workspaces' links still redirect but are not counted.
 
+## Privacy Policy and Terms
+
+- `src/legal.js` holds `/privacy`, `/terms` and the sign-up acceptance box. Each sign-up stores the version, date and (creators) the 18+ confirmation in `legal_acceptances`.
+- **Draft guard:** while the text has any `gap()`, staging shows it with the gaps highlighted, and production hides the pages, footer links and box. Filling the last gap publishes them on the next production release, so that release needs Victor's approval of the final text.
+- Run `schema.sql` on the production database before the release that publishes them: it adds `legal_acceptances`, and sign-up fails without it. The file is safe to re-run.
+- The retention periods in the policy and in `src/cleanup.js` must match. If you add a table that holds user ids or contact details, add it to the staff account deletion procedure too.
+
 ## Develop
 
 ```bash
@@ -55,6 +62,7 @@ npm install
 printf 'ADMIN_SETUP_TOKEN=local-setup-token\n' > .dev.vars
 npx wrangler d1 execute mindaffiliate-staging --local --file schema.sql
 npx wrangler dev --port 8787 --local
+node test/legal.mjs                    # clean-up, acceptance records, draft guard (no server needed)
 node test/e2e.mjs                      # end-to-end checks against localhost
 ```
 

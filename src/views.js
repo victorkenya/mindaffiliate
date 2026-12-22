@@ -64,6 +64,10 @@ pre{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:
 footer.foot{border-top:1px solid var(--line);background:var(--card);color:var(--muted);font-size:13px}
 footer.foot .in{max-width:1120px;margin:0 auto;padding:20px 16px;display:grid;gap:6px}
 footer.foot a{color:var(--brand);font-weight:600}
+.legal{max-width:760px;margin:0 auto 16px}.legal li{margin:4px 0}
+mark.gap{background:var(--accent);color:#1d2421;border-radius:4px;padding:0 4px}
+label.check{display:flex;gap:10px;align-items:flex-start;font-weight:400;margin-top:14px}
+label.check input{width:20px;height:20px;flex:none;margin:0;accent-color:var(--brand)}
 .skip{position:absolute;left:-999px;top:0;background:var(--brand);color:var(--brand-ink);padding:8px 12px;z-index:20}
 .skip:focus{left:8px;top:8px}
 :focus-visible{outline:3px solid var(--accent);outline-offset:2px}
@@ -82,6 +86,9 @@ footer.foot a{color:var(--brand);font-weight:600}
 
 export const FLAGSHIP = 'https://mindfulmarketing.co.ke/';
 export const WHATSAPP = 'https://wa.me/254720430434?text=' + encodeURIComponent('Hi Mindful Marketing, I would like to know more about MindAffiliate.');
+
+let footerLegal = false; // set per request by prepareLegal() in legal.js
+export function setFooterLegal(on) { footerLegal = on; }
 
 const PUBLIC_NAV = [['/#how', 'How it works'], ['/#pricing', 'Pricing'], ['/signin', 'Sign in']];
 
@@ -108,6 +115,7 @@ ${head}<style>${CSS}</style></head><body>
 <div><b>MindAffiliate</b> is a <a href="${FLAGSHIP}?ref=ma-footer">Mindful Marketing Solutions</a> product · Nairobi, Kenya · <a href="${WHATSAPP}" rel="noopener">WhatsApp +254 720 430 434</a></div>
 <div>Tracking and reporting only. MindAffiliate never holds creator payouts or shoppers' money: brands pay creators directly.</div>
 <div><a href="${FLAGSHIP}?ref=ma-footer">← Back to mindfulmarketing.co.ke</a></div>
+${footerLegal ? '<div><a href="/privacy">Privacy Policy</a> · <a href="/terms">Terms of Service</a></div>' : ''}
 </div></footer>
 <script>
 document.addEventListener('click',function(e){var b=e.target.closest('[data-copy]');if(!b)return;var i=document.getElementById(b.dataset.copy);i.select();navigator.clipboard&&navigator.clipboard.writeText(i.value);b.textContent='✓';setTimeout(function(){b.textContent=b.dataset.label||'Copy'},1200)});

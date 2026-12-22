@@ -4,6 +4,7 @@ import {
   normEmail, normPhone, audit, safeEqual,
 } from './lib.js';
 import { layout, turnstile } from './views.js';
+import { acceptField, accepted, acceptanceStmts } from './legal.js';
 
 const COOKIE = 'ma_sess';
 const SESSION_DAYS = 14;
@@ -89,7 +90,8 @@ export function brandSignupPage(env, err) {
       <label for="f-name">Your name</label><input id="f-name" name="name" required maxlength="80">
       <label for="f-email">Work email</label><input id="f-email" name="email" type="email" required autocomplete="email">
       <label for="f-password">Password</label><input id="f-password" name="password" type="password" required minlength="10" autocomplete="new-password">
-      <p class="hint">At least 10 characters. New workspaces are reviewed by Mindful Marketing before campaigns go live.</p>`,
+      <p class="hint">At least 10 characters. New workspaces are reviewed by Mindful Marketing before campaigns go live.</p>
+      ${acceptField(env)}`,
     alt: `Already have a workspace? <a href="/brand/login">Sign in</a>`,
   });
 }
@@ -104,6 +106,7 @@ export async function brandSignup(req, env, url) {
   const kind = str(f, 'kind') === 'agency' ? 'agency' : 'brand';
   if (!email || !name || !ws) return brandSignupPage(env, 'Please fill in every field with a valid email.');
   if (pw.length < 10) return brandSignupPage(env, 'Password must be at least 10 characters.');
+  if (!accepted(env, f)) return brandSignupPage(env, 'Please tick the box to accept the Terms of Service.');
   const exists = await env.DB.prepare("SELECT 1 FROM users WHERE type='brand_user' AND email=?").bind(email).first();
   if (exists) return brandSignupPage(env, 'That email already has a brand account. Sign in instead.');
   const wid = rid(), uid = rid();
@@ -112,6 +115,7 @@ export async function brandSignup(req, env, url) {
       .bind(wid, ws, kind, 'pilot', 'pending', rid(40), now()),
     env.DB.prepare('INSERT INTO users (id,type,email,name,password_hash,workspace_id,role,created_at) VALUES (?,?,?,?,?,?,?,?)')
       .bind(uid, 'brand_user', email, name, await hashPassword(pw), wid, 'owner', now()),
+    ...acceptanceStmts(env, uid),
   ]);
   await audit(env, { id: uid, workspace_id: wid }, 'workspace.created', { name: ws, kind });
   return startSession(env, { id: uid }, '/brand');
@@ -152,7 +156,8 @@ export function creatorSignupPage(env, url, err) {
       <label for="f-handle">TikTok / Instagram handle</label><input id="f-handle" name="handle" maxlength="80" placeholder="@yourname">
       <label for="f-lang">Language</label><select id="f-lang" name="lang"><option value="en">English</option><option value="sw">Kiswahili</option></select>
       <label for="f-password">Password</label><input id="f-password" name="password" type="password" required minlength="8" autocomplete="new-password">
-      <p class="hint">Free for creators, always.</p>`,
+      <p class="hint">Free for creators, always.</p>
+      ${acceptField(env, { adult: true })}`,
     alt: `Already joined? <a href="/creator/login">Sign in</a>`,
   });
 }
@@ -170,6 +175,7 @@ export async function creatorSignup(req, env, url) {
   const pw = str(f, 'password', 200);
   if (!name || (!phone && !email)) return creatorSignupPage(env, url, 'Add your name and a valid Kenyan phone number or email.');
   if (pw.length < 8) return creatorSignupPage(env, url, 'Password must be at least 8 characters.');
+  if (!accepted(env, f)) return creatorSignupPage(env, url, 'Please tick the box to confirm you are 18 or over and accept the Terms of Service.');
   const dup = await env.DB.prepare("SELECT 1 FROM users WHERE type='creator' AND ((phone IS NOT NULL AND phone=?) OR (email IS NOT NULL AND email=?))")
     .bind(phone || '-', email || '-').first();
   if (dup) return creatorSignupPage(env, url, 'That phone or email is already registered. Sign in instead.');
@@ -181,6 +187,7 @@ export async function creatorSignup(req, env, url) {
       .bind(uid, 'creator', email || null, phone || null, name, await hashPassword(pw), lang, now()),
     env.DB.prepare('INSERT INTO creators (user_id,niche,county,tiktok) VALUES (?,?,?,?)')
       .bind(uid, str(f, 'niche', 60), str(f, 'county', 40), handle),
+    ...acceptanceStmts(env, uid, { adult: true }),
   ]);
   await audit(env, { id: uid }, 'creator.created', null);
   return startSession(env, { id: uid }, safeNext(str(f, 'next')));
