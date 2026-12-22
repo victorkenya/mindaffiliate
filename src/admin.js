@@ -1,11 +1,13 @@
 // Admin console (Mindful Marketing staff).
 import { esc, kes, num, fmtDate, html, redirect, form, str, audit } from './lib.js';
-import { layout, kpi, table, statusBadge } from './views.js';
+import { layout, kpi, table, statusBadge, copyField } from './views.js';
+import { staffReset, STAFF_MINUTES, PRIVATE } from './reset.js';
 
 const NAV = [['/admin', 'Overview'], ['/admin/workspaces', 'Brands'], ['/admin/creators', 'Creators'], ['/admin/fraud', 'Fraud review'], ['/admin/audit', 'Audit log']];
 const page = (user, active, title, body, url) => {
   const ok = url?.searchParams.get('ok');
-  return html(layout({ title, user, nav: NAV, active, body, portal: 'Admin', flash: ok ? { msg: ok } : null }));
+  const err = url?.searchParams.get('err');
+  return html(layout({ title, user, nav: NAV, active, body, portal: 'Admin', flash: err ? { msg: err, kind: 'err' } : ok ? { msg: ok } : null }));
 };
 
 async function overview(env, user, url) {
@@ -58,8 +60,24 @@ async function creators(env, user, url) {
     { label: 'Creator', get: (r) => `${esc(r.name)}<div class="hint">${esc(r.phone || '')} ${esc(r.email || '')}</div>`, raw: true },
     { label: 'County', get: (r) => r.county || '' }, { label: 'Niche', get: (r) => r.niche || '' }, { label: 'Handle', get: (r) => r.tiktok || '' },
     { label: 'Campaigns', n: 1, get: (r) => num(r.camps) }, { label: 'Joined', get: (r) => fmtDate(r.created_at) },
+    { label: 'Password', get: (r) => `<details><summary>Reset</summary><form method="post" action="/admin/creators/${r.id}/reset" style="min-width:220px">
+        <label for="note-${r.id}">How did you confirm who they are?</label><textarea id="note-${r.id}" name="note" required maxlength="500" placeholder="Messaged from the number on the account"></textarea>
+        <button class="sm" style="margin-top:8px">Create reset link</button></form></details>`, raw: true },
   ], rows);
   return page(user, '/admin/creators', 'Creators', `<h1>Creators (${rows.length})</h1><div class="card">${t}</div>`, url);
+}
+
+async function creatorReset(req, env, user, url, id) {
+  const back = (msg) => redirect('/admin/creators?err=' + encodeURIComponent(msg));
+  const creator = await env.DB.prepare("SELECT id, name, phone, email FROM users WHERE id=? AND type='creator'").bind(id).first();
+  if (!creator) return back('Creator not found.');
+  const note = str(await form(req), 'note');
+  if (!note) return back('Write how you confirmed who the creator is, then create the link.');
+  const token = await staffReset(env, user, creator.id, note);
+  const body = `<h1>Reset link for ${esc(creator.name)}</h1><div class="card">${copyField('reset-link', `${url.origin}/reset#${token}`)}
+    <p>Send it only to ${esc(creator.phone || creator.email)}, the contact on the account. It works once, for ${STAFF_MINUTES} minutes, and replaces any earlier link.</p>
+    <p class="hint">Copy it now: it is not shown again.</p><p><a href="/admin/creators">Back to creators</a></p></div>`;
+  return html(layout({ title: 'Reset link', user, nav: NAV, active: '/admin/creators', body, portal: 'Admin' }), 200, PRIVATE);
 }
 
 async function fraud(env, user, url) {
@@ -105,6 +123,7 @@ export async function adminRoutes(req, env, user, url) {
   if (p === '/admin/workspaces') return workspaces(env, user, url);
   if ((m = p.match(/^\/admin\/workspaces\/(\w+)$/)) && M === 'POST') return workspaceUpdate(req, env, user, m[1]);
   if (p === '/admin/creators') return creators(env, user, url);
+  if ((m = p.match(/^\/admin\/creators\/(\w+)\/reset$/)) && M === 'POST') return creatorReset(req, env, user, url, m[1]);
   if (p === '/admin/fraud') return fraud(env, user, url);
   if (p === '/admin/audit') return auditLog(env, user, url);
   return null;

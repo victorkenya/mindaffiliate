@@ -36,7 +36,7 @@ The hero photo is AI-generated: never caption it, name the person or place it ne
 | Turnstile widget | `MindAffiliate` (production sign-up and login forms) |
 | KV namespace | `mindaffiliate-files` · f7a1f96356344b9fbdc3e33e51648e70 (hero images under `img/`, deploy artefacts, flagship backups) |
 | Upload Worker | `mindaffiliate-uploader` (workers.dev **disabled**; token-protected PUT into the KV namespace, used to move build files to Cloudflare. Re-enable its workers.dev URL and rotate `UPLOAD_TOKEN` before using it again) |
-| Cron | daily 03:17 UTC (`src/cleanup.js`): deletes expired sessions, clicks and intent taps older than 13 months, and audit log entries older than 24 months |
+| Cron | daily 03:17 UTC (`src/cleanup.js`): deletes expired sessions, password reset records older than 2 days, clicks and intent taps older than 13 months, and audit log entries older than 24 months |
 
 Worker settings: vars `ENV_NAME`, `GO_BASE`, `ADMIN_EMAILS`, `TURNSTILE_SITEKEY`; secrets `IP_SALT`, `ADMIN_SETUP_TOKEN`, `TURNSTILE_SECRET`.
 
@@ -54,6 +54,13 @@ Worker settings: vars `ENV_NAME`, `GO_BASE`, `ADMIN_EMAILS`, `TURNSTILE_SITEKEY`
 - **Draft guard:** while the text has any `gap()`, staging shows it with the gaps highlighted, and production hides the pages, footer links and box. Filling the last gap publishes them on the next production release, so that release needs Victor's approval of the final text.
 - Run `schema.sql` on the production database before the release that publishes them: it adds `legal_acceptances`, and sign-up fails without it. The file is safe to re-run.
 - The retention periods in the policy and in `src/cleanup.js` must match. If you add a table that holds user ids or contact details, add it to the staff account deletion procedure too.
+
+## Password reset
+
+A creator who forgot their password messages us on WhatsApp. Staff open **Admin → Creators → Reset**, write how they confirmed who the creator is, and send the link they get to the contact on the account. The link works once, for 15 minutes; using it signs out every session of that account. The staff member and note go to the audit log.
+
+- The token sits after the `#` in the link, so browsers never send it in a URL and it stays out of request logs. Only its SHA-256 is stored (`password_resets`).
+- Reset pages use `Referrer-Policy: same-origin`, not `no-referrer`: with `no-referrer`, browsers post forms with `Origin: null` and the cross-site check blocks them.
 
 ## Develop
 
@@ -87,4 +94,4 @@ Secrets are already set on both Workers; `wrangler deploy` keeps them.
 - Agency multi-client switcher and white-label subdomains (Phase 3).
 - Plans, limits and software-fee invoicing; Zoho CRM sync (Phase 3).
 - Queues / Analytics Engine for very high click volume; D1 handles pilot volumes.
-- Password reset flow: for now an admin resets by support request.
+- Self-service password reset by email. For now staff issue a reset link for creators (see below); brand and staff accounts have no reset yet.

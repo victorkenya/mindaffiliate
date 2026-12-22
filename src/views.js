@@ -87,6 +87,8 @@ label.check input{width:20px;height:20px;flex:none;margin:0;accent-color:var(--b
 export const FLAGSHIP = 'https://mindfulmarketing.co.ke/';
 export const WHATSAPP = 'https://wa.me/254720430434?text=' + encodeURIComponent('Hi Mindful Marketing, I would like to know more about MindAffiliate.');
 
+export const WHATSAPP_RESET = 'https://wa.me/254720430434?text=' + encodeURIComponent('Hi Mindful Marketing, I forgot my MindAffiliate password.');
+
 let footerLegal = false; // set per request by prepareLegal() in legal.js
 export function setFooterLegal(on) { footerLegal = on; }
 

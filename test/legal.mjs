@@ -33,11 +33,13 @@ const col = (DB, sql) => DB.raw.prepare(sql).all().map((r) => Object.values(r)[0
   }
   for (const [id, ts] of [['old', audit - 1], ['edge', audit]]) DB.raw.prepare("INSERT INTO audit_log (id,action,ts) VALUES (?,'x',?)").run(id, ts);
   for (const [id, ts] of [['old', now - 1], ['new', now + 1]]) DB.raw.prepare("INSERT INTO sessions (id,user_id,expires_at) VALUES (?,'u',?)").run(id, ts);
+  for (const [id, ts] of [['old', now - 2 * 86400e3 - 1], ['new', now - 86400e3]]) DB.raw.prepare('INSERT INTO password_resets (id,created_at) VALUES (?,?)').run(id, ts);
   await cleanup({ DB }, now);
   assert.deepEqual(col(DB, 'SELECT id FROM clicks ORDER BY id'), ['edge', 'new']);
   assert.deepEqual(col(DB, 'SELECT id FROM intent_events ORDER BY id'), ['edge', 'new']);
   assert.deepEqual(col(DB, 'SELECT id FROM audit_log'), ['edge']);
   assert.deepEqual(col(DB, 'SELECT id FROM sessions'), ['new']);
+  assert.deepEqual(col(DB, 'SELECT id FROM password_resets'), ['new']);
   assert.equal(col(DB, 'SELECT id FROM orders').length, 3, 'orders are kept');
   console.log('PASS  clean-up deletes only what is past its period');
 }

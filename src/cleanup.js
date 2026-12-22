@@ -13,6 +13,7 @@ export async function cleanup(env, ts = Date.now()) {
   const clicks = monthsBefore(ts, CLICK_MONTHS);
   await env.DB.batch([
     env.DB.prepare('DELETE FROM sessions WHERE expires_at < ?').bind(ts),
+    env.DB.prepare('DELETE FROM password_resets WHERE created_at < ?').bind(ts - 2 * 86400e3),
     env.DB.prepare('DELETE FROM intent_events WHERE ts < ?').bind(clicks),
     env.DB.prepare('DELETE FROM clicks WHERE ts < ?').bind(clicks),
     env.DB.prepare('DELETE FROM audit_log WHERE ts < ?').bind(monthsBefore(ts, AUDIT_MONTHS)),

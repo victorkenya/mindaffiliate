@@ -1,5 +1,6 @@
 // End-to-end smoke test. Usage: node test/e2e.mjs [baseUrl]
 import crypto from 'node:crypto';
+import { execFileSync } from 'node:child_process';
 
 const BASE = process.argv[2] || 'http://localhost:8787';
 const LOCAL = BASE.includes('localhost');
@@ -283,6 +284,53 @@ r = await brand(`/brand/statements/${stId}/paid`, { method: 'POST', form: {} });
 ok(r.text.includes('Statement marked paid'), 'brand marks paid');
 r = await creator('/creator/earnings');
 ok(r.text.includes('marked paid'), 'creator sees marked paid');
+
+// Password reset: staff-issued link
+{
+  const phone = '07' + String(crypto.randomInt(1e8)).padStart(8, '0');
+  const old = client(), fresh = client();
+  const login = (c, password) => c('/creator/login', { method: 'POST', form: { id: phone, password } });
+  const save = (token, password, confirm = password) => anon('/reset', { method: 'POST', form: { token, password, confirm }, follow: false });
+  await old('/creator/signup', { method: 'POST', form: { name: 'Reset ' + tag, phone, password: 'forgotten-1', lang: 'en', accept: 'yes' } });
+  r = await admin('/admin/creators');
+  const id = r.text.split('<tr>').find((t) => t.includes('Reset ' + tag))?.match(/action="\/admin\/creators\/(\w+)\/reset"/)?.[1];
+  ok(!!id, 'admin sees a reset form for each creator');
+  const issue = (c, note, opts) => c(`/admin/creators/${id}/reset`, { method: 'POST', form: { note }, ...opts });
+  const tokenIn = (x) => x.text.match(/\/reset#([0-9a-f]{64})"/)?.[1];
+
+  ok((await issue(admin, ' ')).text.includes('how you confirmed'), 'reset link needs a note');
+  const refused = await Promise.all([brand, old, anon].map((c) => issue(c, 'x', { follow: false })));
+  ok(refused.every((x) => x.status === 303 && x.loc.startsWith('/admin/login')), 'only staff can issue a reset link');
+
+  const first = tokenIn(await issue(admin, 'Called from the number on the account ' + tag));
+  const second = tokenIn(await issue(admin, 'Sent again ' + tag));
+  ok(!!first && !!second && first !== second, 'staff get a reset link');
+  ok((await save(first, 'brand-new-1')).status === 400, 'a newer link cancels the older one');
+  ok((await save(second.replace(/^./, (c) => (c === 'a' ? 'b' : 'a')), 'brand-new-1')).status === 400, 'altered link refused');
+  r = await fetch(BASE + '/reset');
+  ok(r.status === 200 && r.headers.get('cache-control') === 'no-store' && r.headers.get('referrer-policy') === 'same-origin', 'reset page is not cached and sends no referrer to other sites');
+  ok((await save(second, 'short')).text.includes('at least 8') && (await save(second, 'brand-new-1', 'brand-new-2')).text.includes('not the same'), 'short or mismatched password refused, link still open');
+  ok((await login(client(), 'forgotten-1')).text.includes('My campaigns'), 'old password works until the reset is done');
+
+  const both = await Promise.all([save(second, 'brand-new-1'), save(second, 'brand-new-1')]);
+  ok(both.map((x) => x.status).sort().join() === '303,400' && both.some((x) => x.loc === '/creator/login?reset=1'), 'reset link works once, even when sent twice at the same time');
+  ok((await save(second, 'brand-new-3')).status === 400, 'used link refused');
+  r = await old('/creator', { follow: false });
+  ok(r.status === 303 && r.loc === '/creator/login', 'reset signs out existing sessions');
+  ok((await login(client(), 'forgotten-1')).text.includes('is not right') && (await login(fresh, 'brand-new-1')).text.includes('My campaigns'), 'only the new password works');
+
+  r = await admin('/admin/audit');
+  ok(r.text.includes('Called from the number on the account ' + tag) && r.text.includes('password_reset.completed') && r.text.includes('password_reset.failed'), 'audit log records issue, completion and failure');
+  ok(!r.text.includes(first) && !r.text.includes(second), 'audit log never holds the token');
+  if (LOCAL) {
+    const db = (sql) => JSON.parse(execFileSync('npx', ['wrangler', 'd1', 'execute', 'mindaffiliate-staging', '--local', '--json', '--command', sql], { encoding: 'utf8' }))[0].results;
+    const stored = JSON.stringify(db('SELECT * FROM password_resets')) + JSON.stringify(db('SELECT * FROM audit_log'));
+    ok(stored.includes(crypto.createHash('sha256').update(second).digest('hex')) && !stored.includes(second), 'database holds the hash, not the token');
+    const late = tokenIn(await issue(admin, 'Expiry ' + tag));
+    db(`UPDATE password_resets SET expires_at=${Date.now() - 1000} WHERE token_hash='${crypto.createHash('sha256').update(late).digest('hex')}'`);
+    ok((await save(late, 'brand-new-4')).status === 400 && (await login(client(), 'brand-new-1')).text.includes('My campaigns'), 'expired link refused');
+  }
+}
 
 // CSRF guard
 r = await fetch(BASE + '/brand/campaigns', { method: 'POST', headers: { Origin: 'https://evil.example' }, redirect: 'manual' });

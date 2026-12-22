@@ -32,6 +32,20 @@ CREATE TABLE IF NOT EXISTS sessions (
   expires_at INTEGER NOT NULL
 );
 
+-- Password reset links. Only the SHA-256 of a token is stored, never the token itself.
+CREATE TABLE IF NOT EXISTS password_resets (
+  id TEXT PRIMARY KEY,
+  user_id TEXT REFERENCES users(id),           -- null: self-service request that matched no account
+  token_hash TEXT UNIQUE,
+  expires_at INTEGER,
+  used_at INTEGER,                             -- set when used, or when a newer link replaces it
+  issued_by TEXT REFERENCES users(id),         -- staff member, or null for self-service
+  ip_hash TEXT,                                -- self-service only, for the per-connection limit
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS password_resets_user ON password_resets(user_id, created_at);
+CREATE INDEX IF NOT EXISTS password_resets_ip ON password_resets(ip_hash, created_at);
+
 CREATE TABLE IF NOT EXISTS creators (
   user_id TEXT PRIMARY KEY REFERENCES users(id),
   niche TEXT,

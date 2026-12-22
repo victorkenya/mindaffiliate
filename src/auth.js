@@ -3,7 +3,7 @@ import {
   rid, now, esc, html, redirect, form, str, parseCookies, hashPassword, verifyPassword,
   normEmail, normPhone, audit, safeEqual,
 } from './lib.js';
-import { layout, turnstile } from './views.js';
+import { layout, turnstile, WHATSAPP_RESET } from './views.js';
 import { acceptField, accepted, acceptanceStmts } from './legal.js';
 
 const COOKIE = 'ma_sess';
@@ -49,7 +49,7 @@ async function turnstileOk(env, f, req) {
 }
 
 const HOME = { brand_user: '/brand', creator: '/creator', admin: '/admin' };
-const LOGIN = { brand_user: '/brand/login', creator: '/creator/login', admin: '/admin/login' };
+export const LOGIN = { brand_user: '/brand/login', creator: '/creator/login', admin: '/admin/login' };
 
 export function requireType(user, type) {
   if (!user) return redirect(LOGIN[type]);
@@ -66,6 +66,7 @@ function authPage(env, { title, portal, fields, action, alt, err, info, lang = '
 }
 
 function wrongNote(url) {
+  if (url.searchParams.has('reset')) return 'Your password is changed. Sign in with the new one.';
   const w = url.searchParams.get('wrong');
   if (!w) return '';
   const names = { brand_user: 'a brand account', creator: 'a creator account', admin: 'a staff account' };
@@ -139,7 +140,7 @@ export function creatorLoginPage(env, url, err) {
     fields: `<input type="hidden" name="next" value="${esc(next)}">
       <label for="f-id">Phone number or email</label><input id="f-id" name="id" required autocomplete="username" placeholder="07xx xxx xxx">
       <label for="f-password">Password</label><input id="f-password" name="password" type="password" required autocomplete="current-password">`,
-    alt: `New creator? <a href="/creator/signup${next ? '?next=' + encodeURIComponent(next) : ''}">Join free</a> · Brand? <a href="/brand/login">Brand sign in</a>`,
+    alt: `New creator? <a href="/creator/signup${next ? '?next=' + encodeURIComponent(next) : ''}">Join free</a> · Brand? <a href="/brand/login">Brand sign in</a><br>Forgot your password? <a href="${WHATSAPP_RESET}" rel="noopener">Message us on WhatsApp</a>`,
   });
 }
 

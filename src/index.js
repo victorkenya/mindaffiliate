@@ -11,6 +11,7 @@ import { shortLink, intentEvent, snippet, webhook } from './track.js';
 import { brandRoutes } from './brand.js';
 import { creatorRoutes } from './creator.js';
 import { adminRoutes } from './admin.js';
+import { resetPage, resetSubmit } from './reset.js';
 import { landing, signinChooser, serveImage } from './landing.js';
 import { prepareLegal, legalVisible, privacyPage, termsPage } from './legal.js';
 import { cleanup } from './cleanup.js';
@@ -60,6 +61,9 @@ export default {
     if (p === '/privacy' && req.method === 'GET' && legalVisible(env)) return privacyPage(user);
     if (p === '/terms' && req.method === 'GET' && legalVisible(env)) return termsPage(user);
     if (p === '/logout' && req.method === 'POST') return logout(req, env);
+
+    // Before the auth pages: a reset link must open whoever is signed in on this device.
+    if (p === '/reset') return req.method === 'POST' ? resetSubmit(req, env) : resetPage();
 
     // ---- Auth pages ----
     const authRoutes = {
