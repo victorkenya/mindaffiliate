@@ -46,6 +46,7 @@ const CSS = `
 .steps .card::before{counter-increment:s;content:counter(s);display:grid;place-items:center;width:32px;height:32px;border-radius:50%;background:var(--brand);color:var(--brand-ink);font-weight:800;margin-bottom:10px}
 .aud{display:grid;grid-template-columns:1.15fr 1fr;gap:14px}
 .aud .card{margin:0;display:flex;flex-direction:column}
+.aud h3{font-size:18px;line-height:1.3}
 .aud .price{font-size:15px;margin:6px 0 10px}
 .aud .price b{font-size:26px}
 .aud ul{padding-left:18px;margin:0 0 14px;flex:1}
