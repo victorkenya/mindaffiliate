@@ -81,6 +81,7 @@ footer.foot a{color:var(--brand);font-weight:600}
 `;
 
 export const FLAGSHIP = 'https://mindfulmarketing.co.ke/';
+export const EMAIL = 'info@mindfulmarketing.co.ke';
 export const WHATSAPP = 'https://wa.me/254720430434?text=' + encodeURIComponent('Hi Mindful Marketing, I would like to know more about MindAffiliate.');
 
 export const WHATSAPP_RESET = 'https://wa.me/254720430434?text=' + encodeURIComponent('Hi Mindful Marketing, I forgot my MindAffiliate password.');
@@ -107,7 +108,7 @@ ${head}<style>${CSS}</style></head><body>
 <header class="top"><div class="in"><a class="logo" href="/" aria-label="MindAffiliate home"><span class="logo-word">Mind<span>Affiliate</span></span><small class="by">by Mindful Marketing</small>${portal ? `<small class="ptl">${esc(portal)}</small>` : ''}</a><nav class="tabs" aria-label="Main">${navHtml}</nav>${cta}${who}</div></header>
 <main id="main">${wide ? '' : `<div class="wrap">`}${fl}${body}${wide ? '' : '</div>'}</main>
 <footer class="foot"><div class="in">
-<div><b>MindAffiliate</b> is a <a href="${FLAGSHIP}?ref=ma-footer">Mindful Marketing Solutions</a> product · Nairobi, Kenya · <a href="${WHATSAPP}" rel="noopener">WhatsApp +254 720 430 434</a></div>
+<div><b>MindAffiliate</b> is a <a href="${FLAGSHIP}?ref=ma-footer">Mindful Marketing Solutions</a> product · Nairobi, Kenya · <a href="${WHATSAPP}" rel="noopener">WhatsApp +254 720 430 434</a> · <a href="mailto:${EMAIL}">${EMAIL}</a></div>
 <div>Tracking and reporting only. MindAffiliate never holds creator payouts or shoppers' money: brands pay creators directly.</div>
 <div><a href="${FLAGSHIP}?ref=ma-footer">← Back to mindfulmarketing.co.ke</a></div>
 </div></footer>

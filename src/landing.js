@@ -9,6 +9,9 @@ const IMG = {
   alt: 'A content creator on a Nairobi rooftop films a short product video with her phone on a gimbal',
 };
 
+// Public address, also used on staging, so tracked links (?ref=, UTMs) count as one page and link previews find the picture.
+const SITE = 'https://affiliate.mindfulmarketing.co.ke';
+
 const CSS = `
 .hero{position:relative;background:#0b1511;color:#fff;overflow:hidden}
 .hero-media{position:absolute;top:0;bottom:0;right:0;left:34%}
@@ -93,7 +96,7 @@ export function landing(user) {
     : `<a class="btn big" href="/brand/signup">Start your free 3-month pilot</a><a class="creator-link" href="/creator/signup">I'm a creator. Join free</a>`;
   const head = `<link rel="preload" as="image" type="image/webp" fetchpriority="high" imagesrcset="${IMG.desk(1200)} 1200w, ${IMG.desk(1600)} 1600w, ${IMG.desk(2400)} 2400w" imagesizes="100vw" media="(min-width:768px)">
 <link rel="preload" as="image" type="image/webp" fetchpriority="high" imagesrcset="${IMG.mob(600)} 600w, ${IMG.mob(900)} 900w" imagesizes="100vw" media="(max-width:767px)">
-<meta property="og:title" content="MindAffiliate: creator sales tracking for Kenyan brands"><meta property="og:image" content="${IMG.desk(1200)}"><style>${CSS}</style>`;
+<link rel="canonical" href="${SITE}/"><meta property="og:title" content="MindAffiliate: creator sales tracking for Kenyan brands"><meta property="og:image" content="${SITE}${IMG.desk(1200)}"><style>${CSS}</style>`;
 
   const body = `
 <section class="hero" aria-labelledby="h1">
@@ -159,6 +162,7 @@ ${sampleCard()}
   <details><summary>Does MindAffiliate hold my money?</summary><p>No. MindAffiliate only records clicks and confirmed orders and works out what each creator is owed. You pay creators yourself, by M-Pesa or bank, and mark the statement as paid. We only bill our own monthly software fee.</p></details>
   <details><summary>What happens when a sale closes on WhatsApp?</summary><p>Every creator has their own discount code. Ask buyers for the code before they pay, and record the order with the M-Pesa reference. The sale is credited to that creator even if there was no tracked click, and counts once you confirm it was paid.</p></details>
   <details><summary>How do sales get into MindAffiliate?</summary><p>Upload a CSV of orders, add single sales by hand, or send them automatically from your shop through our signed webhook. Shopify and WooCommerce plugins are on the roadmap.</p></details>
+  <details><summary>How are creators protected?</summary><p>Before a new campaign opens, the brand accepts clear rules on commission and on which creator gets credit for a sale. If a brand rejects a sale, the creator sees the reason and can question it once, within 14 days. The brand then checks again, and its answer is final. Sales a brand doesn't answer within 14 days are confirmed automatically.</p></details>
   <details><summary>What does the pilot include?</summary><p>Full use of the brand portal for 3 months, free, with no card needed. Mindful Marketing helps you set up your first campaign. After the pilot, plans start from KES 7,500 per month (excl. VAT).</p></details>
   <details><summary>Is it free for creators?</summary><p>Yes. Creators sign up free, join campaigns with a brand's join code or ask to join open ones, and see what they are owed.</p></details>
 </section>
