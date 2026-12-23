@@ -142,11 +142,11 @@ ok(r.text.includes('MindAffiliate') && r.text.includes('/e'), 'site snippet serv
 r = await brand('/brand/setup');
 const secret = r.text.match(/id="sec" readonly value="([a-z0-9]+)"/)?.[1];
 ok(!!secret, 'owner sees webhook secret');
-const body = JSON.stringify({ order_ref: 'W-1', value: 50000, click_id: clickId, ordered_at: new Date().toISOString() });
+const body = JSON.stringify({ order_ref: 'W-1', value: 50000, click_id: clickId, ordered_at: new Date().toISOString(), status: 'paid' });
 const sig = crypto.createHmac('sha256', secret).update(body).digest('hex');
 r = await anon('/api/v1/orders', { method: 'POST', body, headers: { 'Content-Type': 'application/json', 'X-MA-Workspace': wid, 'X-MA-Signature': sig } });
 let j = JSON.parse(r.text);
-ok(j.results?.[0]?.attributed && j.results[0].method === 'click', 'webhook order attributed by click');
+ok(j.results?.[0]?.attributed && j.results[0].method === 'click' && !j.results[0].awaiting, 'paid webhook order attributed by click and confirmed at once');
 r = await anon('/api/v1/orders', { method: 'POST', body, headers: { 'Content-Type': 'application/json', 'X-MA-Workspace': wid, 'X-MA-Signature': 'bad' } });
 ok(r.status === 401, 'webhook rejects bad signature');
 
@@ -154,10 +154,15 @@ const csv = `order_ref,value,code,click_id,date,status\nC-1,20000,${code.toLower
 r = await brand('/brand/orders/csv', { method: 'POST', form: { text: csv } });
 ok(r.text.includes('Imported 2 new orders (1 attributed') && r.text.includes('1 already existed'), 'CSV import: code match, unmatched, duplicate');
 r = await brand('/brand/orders/manual', { method: 'POST', form: { order_ref: 'QKX123ABC', value: '1000', code } });
-ok(r.text.includes('attributed by code'), 'manual M-Pesa ref sale attributed');
+ok(r.text.includes('attributed by code. Confirm it'), 'manual M-Pesa ref sale attributed, waits for the brand');
 // refund before lock
 r = await brand('/brand/orders/csv', { method: 'POST', form: { text: `order_ref,value,status\nQKX123ABC,1000,refunded` } });
 ok(r.text.includes('1 refunds'), 'refund reverses unlocked commission');
+const orderId = (html, ref) => html.split('<tr>').find((t) => t.includes(`>${ref}<`))?.match(/\/(?:orders|sales)\/(\w+)\//)?.[1];
+r = await brand('/brand');
+ok(!r.text.includes('KES 7,000') && r.text.includes('waiting for you to confirm'), 'unconfirmed sale is not counted, dashboard asks for an answer');
+r = await brand(`/brand/orders/${orderId((await brand('/brand/orders')).text, 'C-1')}/confirm`, { method: 'POST', form: {} });
+ok(r.text.includes('Sale confirmed'), 'brand confirms an uploaded sale');
 
 // Commission rules: campaign dates and attribution window
 const day = (n) => new Date(Date.now() + 3 * 3600e3 + n * 86400e3).toISOString().slice(0, 10); // Kenyan calendar date
@@ -316,6 +321,67 @@ r = await brand(`/brand/statements/${stId}/paid`, { method: 'POST', form: {} });
 ok(r.text.includes('Statement marked paid'), 'brand marks paid');
 r = await creator('/creator/earnings');
 ok(r.text.includes('marked paid'), 'creator sees marked paid');
+
+// Sale confirmation: only confirmed sales earn; a rejection needs a reason and can be disputed
+{
+  const sales = async (who) => (await who(who === brand ? '/brand/orders' : '/creator/earnings')).text;
+  const act = (id, action, form = {}, who = brand, opts = {}) => who(`/brand/orders/${id}/${action}`, { method: 'POST', form, ...opts });
+  const rowOf = (html, ref) => html.split('<tr>').find((t) => t.includes(`>${ref}<`)) || '';
+  const generate = () => brand('/brand/statements', { method: 'POST', form: { period } });
+  await generate(); // closes whatever earlier checks left confirmed
+
+  o = await send([{ order_ref: 'S-1', value: 1000, code }, { order_ref: 'S-2', value: 2000, code }, { order_ref: 'S-paid', value: 10, code, status: 'paid' }, { order_ref: 'S-none', value: 5, code: 'NOPE' }]);
+  ok(o['S-1'].awaiting && o['S-1'].attributed && !o['S-paid'].awaiting && !o['S-none'].awaiting, 'webhook sale waits unless sent as paid; a sale with no creator has nothing to confirm');
+  await brand('/brand/orders/csv', { method: 'POST', form: { text: `order_ref,value,code,date,status\nS-3,3000,${code},,paid\nS-4,4000,${code},,confirmed\nS-5,5000,${code},,` } });
+  let b = await sales(brand), c = await sales(creator);
+  ok(['S-3', 'S-4', 'S-5'].every((x) => rowOf(b, x).includes('/reject')), 'uploaded sales always wait, whatever the status column says');
+  ok(rowOf(c, 'S-1').includes('awaiting confirmation') && c.includes('Confirmed automatically after'), 'creator sees the waiting sale and its deadline');
+  ok((await sales(creator2)).includes('Yanasubiri uthibitisho'), 'earnings page in Swahili');
+  const id = Object.fromEntries(['S-1', 'S-2', 'S-3', 'S-4', 'S-5'].map((x) => [x, orderId(b, x)]));
+
+  await generate();
+  ok(rowOf(await sales(creator), 'S-1').includes('awaiting') && !(await generate()).text.includes('statements created'), 'waiting sales stay off statements');
+  o = await send([{ order_ref: 'S-2', status: 'paid' }]);
+  ok(o['S-2'].status === 'confirmed' && !rowOf(await sales(creator), 'S-2'), 'webhook can report the payment later');
+
+  ok((await act(id['S-1'], 'reject', { note: ' ' })).text.includes('Write a reason'), 'rejection needs a reason');
+  const stranger = client();
+  await stranger('/brand/signup', { method: 'POST', form: { workspace: 'Stranger ' + tag, kind: 'brand', name: 'Sam', email: `delivered+stranger${tag}@resend.dev`, password: 'supersecret123', accept: 'yes' } });
+  await act(id['S-1'], 'confirm', {}, stranger); await act(id['S-1'], 'reject', { note: 'not mine' }, stranger);
+  ok((await act(id['S-1'], 'confirm', {}, creator, { follow: false })).loc.startsWith('/brand/login') && rowOf(await sales(brand), 'S-1').includes('/reject'), 'only the brand itself can answer');
+
+  ok((await act(id['S-1'], 'reject', { note: 'Never <paid>' })).text.includes('Sale rejected'), 'brand rejects with a reason');
+  c = await sales(creator);
+  ok(rowOf(c, 'S-1').includes('Never &lt;paid&gt;') && rowOf(c, 'S-1').includes('/dispute'), 'creator sees the reason and can dispute');
+  const dispute = (who, sid, note) => who(`/creator/sales/${sid}/dispute`, { method: 'POST', form: { note } });
+  await dispute(creator2, id['S-1'], 'let me in');
+  ok(!(await sales(brand)).includes('let me in'), 'another creator cannot dispute it');
+  await dispute(creator, id['S-1'], 'Customer has the receipt');
+  ok((await sales(brand)).includes('Customer has the receipt') && (await admin('/admin/fraud')).text.includes('Customer has the receipt'), 'brand and staff see the dispute');
+  await act(id['S-1'], 'keep', { note: 'Receipt is from May' });
+  ok(rowOf(await sales(creator), 'S-1').includes('Receipt is from May') && rowOf(await sales(creator), 'S-1').includes('final') && !rowOf(await sales(creator), 'S-1').includes('/dispute'), 'the brand’s answer closes the dispute');
+  ok((await act(id['S-1'], 'confirm')).text.includes('Sale confirmed') && !rowOf(await sales(creator), 'S-1'), 'brand can still confirm a rejected sale');
+  ok((await act(id['S-1'], 'reject', { note: 'changed my mind' })).text.includes('can no longer be rejected'), 'confirmed sale cannot be rejected');
+
+  await send([{ order_ref: 'S-3', status: 'refunded' }]);
+  ok(rowOf(await sales(creator), 'S-3').includes('Refunded or cancelled'), 'refund of a waiting sale shows as a rejection the creator can dispute');
+  ok((await send([{ order_ref: 'S-3', status: 'refunded' }]))['S-3'].status === 'duplicate' && rowOf(await sales(creator), 'S-3').includes('/dispute'), 'sending the refund again does not erase it');
+  r = await brand('/brand/orders/confirm', { method: 'POST', body: `id=${id['S-4']}&id=${id['S-5']}`, headers: { 'Content-Type': 'application/x-www-form-urlencoded' } });
+  ok(r.text.includes('2 sales confirmed'), 'brand confirms several at once');
+  ok((await generate()).text.includes('statements created') && (await sales(creator)).includes('KES 1,201'), 'statement holds only the confirmed sales: 10% of 12,010');
+
+  if (LOCAL) {
+    const db = (sql) => execFileSync('npx', ['wrangler', 'd1', 'execute', 'mindaffiliate-staging', '--local', '--json', '--command', sql], { encoding: 'utf8' });
+    await send([{ order_ref: 'S-old', value: 700, code }, { order_ref: 'S-new', value: 800, code }]);
+    b = await sales(brand);
+    const old = orderId(b, 'S-old');
+    db(`UPDATE orders SET created_at=created_at-${14 * 86400e3} WHERE id='${old}'; UPDATE orders SET created_at=created_at-${13 * 86400e3} WHERE id='${orderId(b, 'S-new')}'`);
+    ok((await act(old, 'reject', { note: 'too late' })).text.includes('can no longer be rejected'), 'no rejection after 14 days');
+    await fetch(BASE + '/cdn-cgi/handler/scheduled');
+    b = await sales(brand);
+    ok(!rowOf(b, 'S-old').includes('/reject') && rowOf(b, 'S-old').includes('confirmed') && rowOf(b, 'S-new').includes('/reject'), 'daily run confirms sales after 14 days, not after 13');
+  }
+}
 
 // Password reset: staff-issued link
 {

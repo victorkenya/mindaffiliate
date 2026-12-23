@@ -124,7 +124,7 @@ ${sampleCard()}
   <div class="steps">
     <div class="card"><h3>Create a campaign</h3><p>Set the product, landing page and commission: a percentage of each sale or a flat KES amount. Share one join link with your creators.</p></div>
     <div class="card"><h3>Creators share their link and code</h3><p>Each approved creator gets a unique link, a discount code and a QR code. Clicks, WhatsApp taps and calls are counted by creator and platform.</p></div>
-    <div class="card"><h3>Confirm sales, pay creators</h3><p>Upload orders by CSV, add an M-Pesa reference by hand, or connect your shop. Each month you get a statement per creator and pay them yourself.</p></div>
+    <div class="card"><h3>Confirm sales, pay creators</h3><p>Upload orders by CSV, add an M-Pesa reference by hand, or connect your shop. Confirm the ones that were paid. Each month you get a statement per creator and pay them yourself.</p></div>
   </div>
 </section>
 
@@ -157,7 +157,7 @@ ${sampleCard()}
 
 <section class="sec faq" aria-labelledby="faq-h"><h2 id="faq-h">Questions brands ask</h2>
   <details><summary>Does MindAffiliate hold my money?</summary><p>No. MindAffiliate only records clicks and confirmed orders and works out what each creator is owed. You pay creators yourself, by M-Pesa or bank, and mark the statement as paid. We only bill our own monthly software fee.</p></details>
-  <details><summary>What happens when a sale closes on WhatsApp?</summary><p>Every creator has their own discount code. Ask buyers for the code before they pay, and record the order with the M-Pesa reference. The sale is credited to that creator even if there was no tracked click.</p></details>
+  <details><summary>What happens when a sale closes on WhatsApp?</summary><p>Every creator has their own discount code. Ask buyers for the code before they pay, and record the order with the M-Pesa reference. The sale is credited to that creator even if there was no tracked click, and counts once you confirm it was paid.</p></details>
   <details><summary>How do sales get into MindAffiliate?</summary><p>Upload a CSV of orders, add single sales by hand, or send them automatically from your shop through our signed webhook. Shopify and WooCommerce plugins are on the roadmap.</p></details>
   <details><summary>What does the pilot include?</summary><p>Full use of the brand portal for 3 months, free, with no card needed. Mindful Marketing helps you set up your first campaign. After the pilot, plans start from KES 7,500 per month (excl. VAT).</p></details>
   <details><summary>Is it free for creators?</summary><p>Yes. Creators sign up free, join campaigns with a brand's join code or ask to join open ones, and see what they are owed.</p></details>
