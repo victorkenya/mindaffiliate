@@ -116,7 +116,7 @@ ${list([
     'Brands pay creators directly, for example by M-Pesa or bank transfer.',
     'We do not collect, hold, guarantee or send commission. Our statements are records, not payments.',
     'The brand owes the commission. “Marked paid” means the brand says it has paid; it is not proof from us.',
-    `Brands must pay a statement within ${gap('30 days, to confirm')} of creating it, unless it is disputed.`,
+    `Brands must pay a statement within 30 days of creating it, unless it is disputed.`,
     'Brands and creators each handle their own taxes, including any withholding tax and invoices.',
   ])}
 
@@ -124,7 +124,7 @@ ${list([
 <p>You agree to:</p>
 ${list([
     'set clear commission rules, dates and a tracking period before creators join;',
-    `report confirmed sales and refunds accurately and at least ${gap('monthly, to confirm')};`,
+    `report confirmed sales and refunds accurately and at least monthly;`,
     'not change a campaign’s rules for sales already made;',
     'have the rights and permissions needed for your products, claims and landing pages;',
     'tell your site visitors about the tracking code, and get consent where the law requires it;',
@@ -179,7 +179,7 @@ ${list([
 <p>We may pause links, leave out affected clicks, and suspend accounts while we check. We will tell you why, unless that would harm an investigation, and you can ask for a review. Sales gained by breaking these rules earn no commission.</p>
 
 <h2>9. Fees</h2>
-<p>Creators never pay. The pilot is free for brands. We will give brands at least ${gap('30 days’, to confirm')} notice before any fee applies.</p>
+<p>Creators never pay. The pilot is free for brands. We will give brands at least 30 days’ notice before any fee applies.</p>
 
 <h2>10. Your content and ours</h2>
 <p>You keep your content and brand assets. You let us show them as needed to run your campaigns. MindAffiliate’s software and name belong to us. Keep other people’s confidential information that you see here private.</p>
@@ -206,7 +206,7 @@ ${list([
 <p>The brand must have a lawful basis for the data it sends us, and must give its shoppers and site visitors their own privacy notice. For creators’ contact details it receives through MindAffiliate, the brand is a separate controller and must follow the Act.</p>
 
 <h2>12. Ending an account</h2>
-<p>You can close your account at any time by emailing us. ${gap('Only once creators can delete their own account: Creators can also ask for deletion in the portal. It takes effect 30 days (to confirm) after the request. From the request, your links stop earning. Sales dated before it still count. Deletion waits while a sale, dispute or payment is open.')} We can suspend or close an account that breaks these Terms, or end the service with ${gap('30 days’, to confirm')} notice. Commission already earned stays due from the brand. Records are kept as set out in the Privacy Policy.</p>
+<p>You can close your account at any time by emailing us. ${gap('Only once creators can delete their own account: Creators can also ask for deletion in the portal. It takes effect 30 days (to confirm) after the request. From the request, your links stop earning. Sales dated before it still count. Deletion waits while a sale, dispute or payment is open.')} We can suspend or close an account that breaks these Terms, or end the service with 30 days’ notice. Commission already earned stays due from the brand. Records are kept as set out in the Privacy Policy.</p>
 
 <h2>13. Our responsibility</h2>
 <p>We work to keep the service accurate and available, but it may have errors or downtime. As far as the law allows, we are not liable for unpaid commission, lost sales or indirect loss. Our total liability is limited to ${gap('the fees you paid us in the last 12 months, or a KES amount, whichever is higher: counsel to settle')}. If someone claims against us because you broke these Terms or the law, you will cover our reasonable costs. Neither side is responsible for delays caused by events outside its reasonable control. Nothing here limits liability that the law does not let us limit, including rights under consumer protection law.</p>
