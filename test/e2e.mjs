@@ -23,6 +23,7 @@ let r = await anon('/');
 ok(r.status === 200 && r.text.includes('Know which creators actually drive your sales.') && r.text.includes('mindfulmarketing.co.ke/?ref=ma-util'), 'landing page renders');
 ok(r.text.includes('<link rel="canonical" href="https://affiliate.mindfulmarketing.co.ke/">') && r.text.includes('property="og:image" content="https://affiliate.mindfulmarketing.co.ke/img/hero-desktop-1200.webp"'), 'landing page has a canonical address and a full sharing picture address');
 ok(r.text.includes('How are creators protected?') && r.text.includes('href="mailto:info@mindfulmarketing.co.ke"'), 'landing page explains creator protection and shows the contact email');
+ok(r.text.includes('class="sample-cue"') && r.text.includes('.sample td:first-child{white-space:nowrap}'), 'sample table has its phone layout and swipe cue');
 r = await anon('/signin');
 ok(r.status === 200 && r.text.includes('/brand/login') && r.text.includes('/creator/login'), 'sign-in chooser offers brand and creator');
 r = await fetch(BASE + '/img/hero-desktop-1600.webp');
