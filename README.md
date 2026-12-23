@@ -49,6 +49,10 @@ Worker settings: vars `ENV_NAME`, `GO_BASE`, `ADMIN_EMAILS`, `TURNSTILE_SITEKEY`
 - **Repeat clicks**: the same browser on the same connection opening the same link again within 30 minutes. Bots and link previews are flagged separately and never make a real click a repeat. Devices sharing a connection count separately when their browsers identify themselves differently; two identical phones on one Wi-Fi still count once.
 - **Attribution**: discount code first, then click ID. A code sale must be dated inside the campaign dates, and if the order also carries that creator's click, the click must be inside the attribution window. A click sale needs a click inside the campaign dates and an order inside the window, so an order after the end date still counts if its click came before it. Dates without a time zone are read as Kenyan time, and `DD/MM/YYYY` as day first. Orders ruled out are saved without commission, and the webhook returns a `reason`. Pending or suspended workspaces' links still redirect but are not counted.
 
+## Emails to brands about creators
+
+`src/alerts.js` emails a workspace's owners and marketers (the first five) when a creator asks to join a campaign, and again when that creator is approved. Resuming a paused creator sends nothing. Each workspace gets at most 10 of each kind in 24 hours, because all email shares one Resend quota with password resets; requests over the limit still show on the campaign page. Sends, skips and failures go to the audit log as `alert.*`.
+
 ## Password reset
 
 **By email:** "Forgot password?" on the brand and creator sign-in pages emails a link that works once, for 30 minutes. The page gives the same answer whether or not the account exists. Limits: 3 requests an hour per account, 10 per connection. Email goes through Resend from `no-reply@mindfulmarketing.co.ke` and needs the `RESEND_API_KEY` secret on each Worker; without it nothing is sent and the audit log says so. **Keep click and open tracking off for that domain in Resend:** tracking rewrites the link through Resend's servers.
