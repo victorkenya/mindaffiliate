@@ -257,7 +257,7 @@ ok(r.text.includes('(0 attributed') && r.text.includes('1 had a creator'), 'CSV 
   ok(!(await seen(creator)) && (await ask(creator)).text.includes('no longer open'), 'unlisted campaign is hidden and refuses requests');
 
   const other = client();
-  await other('/brand/signup', { method: 'POST', form: { workspace: 'Other ' + tag, kind: 'brand', name: 'Otis', email: `delivered+other${tag}@resend.dev`, password: 'supersecret123' } });
+  await other('/brand/signup', { method: 'POST', form: { workspace: 'Other ' + tag, kind: 'brand', name: 'Otis', email: `delivered+other${tag}@resend.dev`, password: 'supersecret123', accept: 'yes' } });
   await list(true, other);
   ok(!(await seen(creator)), 'another brand cannot list it');
   const own = await other('/brand/campaigns', { method: 'POST', form: { name: 'Pending ' + tag, landing_url: 'https://example.com/p', rule_type: 'percent', rule_value: '5', listed: '1' } });
