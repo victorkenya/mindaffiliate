@@ -9,6 +9,7 @@ import {
 } from './auth.js';
 import { autoConfirm } from './confirm.js';
 import { deleteAccounts } from './closing.js';
+import { alertStaff } from './trust.js';
 import { shortLink, intentEvent, snippet, webhook } from './track.js';
 import { brandRoutes } from './brand.js';
 import { creatorRoutes } from './creator.js';
@@ -106,11 +107,12 @@ export default {
     return notFound(user);
   },
 
-  // Daily: confirm sales the brand left past the time limit, delete accounts that are due, then drop expired sessions and old reset links.
+  // Daily: confirm sales the brand left past the time limit, delete accounts that are due, drop expired sessions and old reset links, then tell staff about unusual brands.
   async scheduled(event, env) {
     await autoConfirm(env);
     await deleteAccounts(env);
     await env.DB.prepare('DELETE FROM sessions WHERE expires_at < ?').bind(Date.now()).run();
     await env.DB.prepare('DELETE FROM password_resets WHERE created_at < ?').bind(Date.now() - 2 * 86400e3).run();
+    await alertStaff(env);
   },
 };

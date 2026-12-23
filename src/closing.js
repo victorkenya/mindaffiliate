@@ -7,7 +7,7 @@ import { table } from './views.js';
 import { sendEmail } from './mail.js';
 
 export const DELETE_DAYS = 30;
-const CHECK_DAYS = 14; // to dispute a rejected sale, or to notice that a statement marked paid was not
+const CHECK_DAYS = 14; // to dispute a rejected or refunded sale, or to notice that a statement marked paid was not
 const STAFF_DAYS = 90; // after the request: staff look at accounts still waiting
 const PER_RUN = 20; // one email each: keeps the daily run inside the Worker's limits
 const DAY = 86400e3, NAIROBI = 3 * 3600e3;
@@ -21,7 +21,7 @@ const openItems = (t) => `
       CASE WHEN o.status='awaiting' THEN 'awaiting' WHEN o.status='confirmed' THEN 'unlocked' WHEN o.dispute_note IS NULL THEN 'rejected' ELSE 'disputed' END AS kind
     FROM attributions a JOIN orders o ON o.id=a.order_id
    WHERE o.status='awaiting' OR (o.status='confirmed' AND a.statement_id IS NULL AND a.commission > 0)
-      OR (o.status='rejected' AND o.dispute_reply IS NULL AND (o.dispute_note IS NOT NULL OR o.decided_at > ${t - CHECK_DAYS * DAY}))
+      OR (o.status IN ('rejected','refunded') AND o.dispute_reply IS NULL AND (o.dispute_note IS NOT NULL OR o.decided_at > ${t - CHECK_DAYS * DAY}))
   UNION ALL
   SELECT s.creator_id, s.workspace_id, s.amount, CASE s.status WHEN 'marked_paid' THEN 'paid' WHEN 'disputed' THEN 'statement' ELSE 'owed' END
     FROM statements s
@@ -40,7 +40,7 @@ const S = {
     cancel: 'Cancel deletion', cancelled: 'Deletion cancelled. Your links count again from now.', asked: 'We will delete your account. You can cancel until then.',
     banner: (d) => `Your account will be deleted on ${d}.`, waiting: 'Your account is waiting to be deleted. Some sales or payments are still open.', details: 'See details or cancel',
     noJoin: 'You asked to delete your account. Cancel that first to join a campaign.',
-    kinds: { awaiting: 'Sales waiting for the brand to confirm', rejected: `Rejected sales you can still dispute (${CHECK_DAYS} days)`, disputed: 'Disputed sales waiting for the brand’s answer', unlocked: 'Confirmed commission not yet on a statement', owed: 'Statements not yet paid', statement: 'Disputed statements', paid: `Statements marked paid in the last ${CHECK_DAYS} days. Check the money arrived` },
+    kinds: { awaiting: 'Sales waiting for the brand to confirm', rejected: `Rejected or refunded sales you can still dispute (${CHECK_DAYS} days)`, disputed: 'Disputed sales waiting for the brand’s answer', unlocked: 'Confirmed commission not yet on a statement', owed: 'Statements not yet paid', statement: 'Disputed statements', paid: `Statements marked paid in the last ${CHECK_DAYS} days. Check the money arrived` },
     brand: 'Brand', item: 'What is open', amount: 'Commission',
     mailSubject: (d) => `Your MindAffiliate account will be deleted on ${d}`,
     mail: (d) => [`You asked us to delete your MindAffiliate account. We will delete it on ${d}.`, 'If a sale, dispute or payment is still open that day, we wait until it is settled.', 'We erase your name, phone, email, password and profile. We keep records of sales, commission and statements without your name or contacts for up to 7 years, for accounts and disputes.', 'To keep your account, sign in and choose Cancel deletion. If you did not ask for this, sign in, cancel it, then set a new password with “Forgot password?” on the sign-in page.'],
@@ -60,7 +60,7 @@ const S = {
     cancel: 'Ghairi kufuta', cancelled: 'Umeghairi kufuta akaunti. Viungo vyako vinahesabiwa tena kuanzia sasa.', asked: 'Tutafuta akaunti yako. Unaweza kughairi hadi wakati huo.',
     banner: (d) => `Akaunti yako itafutwa tarehe ${d}.`, waiting: 'Akaunti yako inasubiri kufutwa. Baadhi ya mauzo au malipo bado hayajakamilika.', details: 'Tazama maelezo au ghairi',
     noJoin: 'Umeomba akaunti yako ifutwe. Ghairi ombi hilo kwanza ili ujiunge na kampeni.',
-    kinds: { awaiting: 'Mauzo yanayosubiri chapa ithibitishe', rejected: `Mauzo yaliyokataliwa ambayo bado unaweza kupinga (siku ${CHECK_DAYS})`, disputed: 'Mauzo uliyopinga yanayosubiri jibu la chapa', unlocked: 'Kamisheni iliyothibitishwa ambayo bado haiko kwenye taarifa', owed: 'Taarifa ambazo bado hazijalipwa', statement: 'Taarifa ulizopinga', paid: `Taarifa zilizowekwa kuwa zimelipwa katika siku ${CHECK_DAYS} zilizopita. Hakikisha umepokea pesa` },
+    kinds: { awaiting: 'Mauzo yanayosubiri chapa ithibitishe', rejected: `Mauzo yaliyokataliwa au kurejeshwa ambayo bado unaweza kupinga (siku ${CHECK_DAYS})`, disputed: 'Mauzo uliyopinga yanayosubiri jibu la chapa', unlocked: 'Kamisheni iliyothibitishwa ambayo bado haiko kwenye taarifa', owed: 'Taarifa ambazo bado hazijalipwa', statement: 'Taarifa ulizopinga', paid: `Taarifa zilizowekwa kuwa zimelipwa katika siku ${CHECK_DAYS} zilizopita. Hakikisha umepokea pesa` },
     brand: 'Chapa', item: 'Kilichobaki', amount: 'Kamisheni',
     mailSubject: (d) => `Akaunti yako ya MindAffiliate itafutwa tarehe ${d}`,
     mail: (d) => [`Umetuomba tufute akaunti yako ya MindAffiliate. Tutaifuta tarehe ${d}.`, 'Ikiwa kuna mauzo, pingamizi au malipo ambayo hayajakamilika siku hiyo, tutasubiri yakamilike.', 'Tutafuta jina, simu, barua pepe, nenosiri na wasifu wako. Tutahifadhi rekodi za mauzo, kamisheni na taarifa bila jina wala mawasiliano yako kwa hadi miaka 7, kwa ajili ya hesabu na mapingamizi.', 'Ili kubaki na akaunti yako, ingia kisha uchague Ghairi kufuta. Ikiwa si wewe uliyeomba, ingia, ghairi, kisha uweke nenosiri jipya kupitia “Forgot password?” kwenye ukurasa wa kuingia.'],
@@ -165,7 +165,7 @@ export const overdueDeletions = async (env) => (await env.DB.prepare(
 export const staffClosingNote = (n) => (n ? `<div class="flash warn" style="margin-top:16px">${num(n)} creator account(s) asked to be deleted over ${STAFF_DAYS} days ago and are still waiting on a brand. <a href="/admin/creators">Creators</a></div>` : '');
 
 const TODO = {
-  awaiting: 'to confirm or reject', rejected: 'rejected, may still be disputed', disputed: 'disputed, needs your answer',
+  awaiting: 'to confirm or reject', rejected: 'rejected or refunded, may still be disputed', disputed: 'disputed, needs your answer',
   unlocked: 'confirmed, needs a statement', owed: 'statement to pay', statement: 'disputed statement', paid: 'marked paid, creator is checking',
 };
 

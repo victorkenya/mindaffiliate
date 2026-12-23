@@ -36,7 +36,7 @@ The hero photo is AI-generated: never caption it, name the person or place it ne
 | Turnstile widget | `MindAffiliate` (production sign-up and login forms) |
 | KV namespace | `mindaffiliate-files` · f7a1f96356344b9fbdc3e33e51648e70 (hero images under `img/`, deploy artefacts, flagship backups) |
 | Upload Worker | `mindaffiliate-uploader` (workers.dev **disabled**; token-protected PUT into the KV namespace, used to move build files to Cloudflare. Re-enable its workers.dev URL and rotate `UPLOAD_TOKEN` before using it again) |
-| Cron | daily 03:17 UTC, confirms sales left unanswered for 14 days and deletes expired sessions |
+| Cron | daily 03:17 UTC, confirms sales left unanswered for 14 days, deletes expired sessions, and emails staff about unusual brands |
 
 Worker settings: vars `ENV_NAME`, `GO_BASE`, `ADMIN_EMAILS`, `TURNSTILE_SITEKEY`; secrets `IP_SALT`, `ADMIN_SETUP_TOKEN`, `TURNSTILE_SECRET`, `RESEND_API_KEY`.
 
@@ -45,10 +45,20 @@ Worker settings: vars `ENV_NAME`, `GO_BASE`, `ADMIN_EMAILS`, `TURNSTILE_SITEKEY`
 - **Brand portal**: campaigns (percent or flat KES commission, attribution window, dates, brief, disclosure, leaderboard toggle), creator join link and approval, optional listing for all creators (off by default), per-creator link and discount code, attribution dashboard (clicks, intent taps, sales, commission, by creator, by platform, per day), sales intake (CSV upload, single sale / M-Pesa reference, signed webhook), refunds, monthly statements with locked order lists, "mark paid", team seats (owner, marketer, finance), tracking setup page.
 - **Creator portal** (mobile-first, English / Kiswahili): join by code or link, or ask to join a listed campaign (`/creator/open`), links per platform, discount code, QR code, brief, performance by platform and campaign, leaderboards, earnings owed, statements, disputes, profile.
 - **Admin console**: approve / suspend workspaces and set plans, creator list, fraud review (bot and duplicate-click patterns, code leakage), audit log.
-- **Sale confirmation** (`src/confirm.js`): a sale matched to a creator waits as "awaiting confirmation" and only earns once confirmed. Orders the brand's system sends to the webhook with `"status":"paid"` (or `confirmed`) are confirmed at once, or later if the same order was sent before without it. CSV and single sales always wait, whatever their status column says. The brand confirms, or rejects with a reason; after 14 days from the day the sale was recorded it can no longer be rejected and the daily run confirms it. The creator sees both amounts and can dispute a rejection once; the brand then confirms the sale or keeps the rejection with an answer, and that decision is final. Staff see disputed rejections under Fraud review but cannot overrule them. A refund of a waiting sale becomes a rejection, so it stays visible and disputable. Sales with no creator have nothing to confirm.
+- **Sale confirmation** (`src/confirm.js`): a sale matched to a creator waits as "awaiting confirmation" and only earns once confirmed. Orders the brand's system sends to the webhook with `"status":"paid"` (or `confirmed`) are confirmed at once, or later if the same order was sent before without it. CSV and single sales always wait, unless their status says cancelled or returned. After 14 days from the day the sale was recorded the daily run confirms it. Sales with no creator have nothing to confirm.
 - **Tracking**: short links on go. (302 with `ma_click`, `ma_code` and UTMs), bot and duplicate-click flags, site snippet `/t.js` (stores the click for the campaign's attribution window, passed as `ma_days`, auto-tracks WhatsApp and call taps, fills hidden `ma_click` / `ma_code` form fields), intent endpoint `/e`, webhook `/api/v1/orders` (HMAC-SHA256 signed).
 - **Repeat clicks**: the same browser on the same connection opening the same link again within 30 minutes. Bots and link previews are flagged separately and never make a real click a repeat. Devices sharing a connection count separately when their browsers identify themselves differently; two identical phones on one Wi-Fi still count once.
 - **Attribution**: discount code first, then click ID. A code sale must be dated inside the campaign dates, and if the order also carries that creator's click, the click must be inside the attribution window. A click sale needs a click inside the campaign dates and an order inside the window, so an order after the end date still counts if its click came before it. Dates without a time zone are read as Kenyan time, and `DD/MM/YYYY` as day first. Orders ruled out are saved without commission, and the webhook returns a `reason`. Pending or suspended workspaces' links still redirect but are not counted.
+
+## Holding brands to the attribution model
+
+The brand has the final say on whether a sale happened. The rules it accepted decide which creator is credited and for how much. Staff cannot overrule a decision, only pause the brand.
+
+1. **Rules first** (`src/rules.js`). A new campaign is a `draft`: creators cannot join until the brand accepts its rules and settles tracking. Each acceptance is a row in `rule_versions` with who and when. A sale follows the version in force when it was made, however late it is reported; a sale with only a date follows the rules that day began with. Campaigns opened before this existed keep running and are asked to accept; once paused, they need the same steps to resume.
+2. **Tracking works.** For campaigns that sell on a website, the brand opens a test link, places an order, and its shop sends that order to the webhook. It must carry the test click ID, an `order_ref` and a value above 0. Test orders are never saved, and also work before the workspace is approved. Rotating the signing secret cancels earlier tests, which matters the next time a campaign is opened or resumed. Brands that sell on WhatsApp, by phone or in a shop choose codes instead. The test proves the pipe works, not that every sale will be sent.
+3. **Final results.** On the Sales page the sales team records each order as paid, or with one of the reasons in `SALE_REASONS`, one at a time or as a list. Webhook and CSV accept `cancelled`, `returned` and `refunded`, with an optional `reason` (CSV: `note`). A waiting sale can be rejected for any listed reason; a confirmed one can only be cancelled or returned.
+4. **Evidence.** Creators see every sale matched to them, what matched it (code, or the time and platform of the click), the result and the reason. They can question a rejection or refund once, within 14 days. The brand should answer within 10 working days (public holidays are not taken out); its answer is final.
+5. **Fairness is visible** (`src/trust.js`). Before joining, creators see the share of a brand's creator sales that were confirmed and how long it took, over 6 months, once it has decided 5. **Admin → Brand checks** lists brands with, in the last 30 days: 200 clicks or 20 taps and no creator sales, over 30% of decided sales turned down, over half left to confirm automatically, or questions past their 10 days. The daily run emails new ones to `ADMIN_EMAILS`, each at most once in 30 days. Pausing stops clicks, joining and new campaigns; sales are still accepted and decided.
 
 ## Emails to brands about creators
 
@@ -60,7 +70,7 @@ Creators delete their own account under **Profile → Delete my account** (`src/
 
 - **From the request:** their links still redirect but stop counting, and sales dated after the request earn nothing (webhook reason `creator_leaving`). They cannot join campaigns. They can still sign in, see earnings and dispute.
 - **On the date:** the daily run erases name, contacts, password, profile, link names and codes, and keeps orders, statements, clicks and the audit log under an internal ID. Changing `DELETE_DAYS` does not move dates already promised.
-- **If something is open that day**, only the optional profile details go, and the rest waits: sales awaiting confirmation, rejections the creator can still dispute (14 days) or the brand has not answered, confirmed commission not on a statement, unpaid or disputed statements, and statements marked paid in the last 14 days. The creator can then choose to delete without waiting.
+- **If something is open that day**, only the optional profile details go, and the rest waits: sales awaiting confirmation, rejections and refunds the creator can still dispute (14 days) or the brand has not answered, confirmed commission not on a statement, unpaid or disputed statements, and statements marked paid in the last 14 days. The creator can then choose to delete without waiting.
 - **Brands** see who is leaving and what to settle on the Statements page. **Staff** see it under Creators, and a notice on the overview for accounts still waiting 90 days after the request.
 - A new table with a creator's personal details needs a line in `deleteAccounts()`.
 
@@ -81,7 +91,10 @@ printf 'ADMIN_SETUP_TOKEN=local-setup-token\nRESEND_API_KEY=test\nRESEND_URL=htt
 npx wrangler d1 execute mindaffiliate-staging --local --file schema.sql
 npx wrangler dev --port 8787 --local
 node test/e2e.mjs                      # end-to-end checks against localhost
+node test/safeguards.mjs http://localhost:8787   # needs its own port for emails, see below
 ```
+
+`test/safeguards.mjs` reads the staff email on port 8798, so start its server with `--var RESEND_URL:http://localhost:8798/emails --var ADMIN_EMAILS:admin@example.com,staff@test.co.ke`. To run both tests at once, give each server its own `--port`, `--inspector-port` and `--persist-to` folder, and pass that folder to the test as `PERSIST`.
 
 Against staging: `NODE_USE_ENV_PROXY=1 ADMIN_SETUP_TOKEN=<staging token> node test/e2e.mjs https://mindaffiliate-staging.victormurithi.workers.dev`
 (safe to re-run on the shared database: every check should pass. `first-signin@example.com` must stay in staging's `ADMIN_EMAILS` and never get an account, because the test uses it to check that a first sign-in needs the setup token).
@@ -102,6 +115,18 @@ ALTER TABLE orders ADD COLUMN decided_by TEXT;
 ALTER TABLE orders ADD COLUMN reject_reason TEXT;
 ALTER TABLE orders ADD COLUMN dispute_note TEXT;
 ALTER TABLE orders ADD COLUMN dispute_reply TEXT;
+```
+
+**Before the first release with the attribution safeguards**, run this once, then `schema.sql` (it adds the `rule_versions` table and changes nothing else). The older code ignores all of it.
+
+```sql
+ALTER TABLE workspaces ADD COLUMN pause_reason TEXT;
+ALTER TABLE campaigns ADD COLUMN channel TEXT;
+ALTER TABLE campaigns ADD COLUMN test_click TEXT;
+ALTER TABLE campaigns ADD COLUMN test_passed_at INTEGER;
+ALTER TABLE campaigns ADD COLUMN test_note TEXT;
+ALTER TABLE orders ADD COLUMN reason_code TEXT;
+ALTER TABLE orders ADD COLUMN disputed_at INTEGER;
 ```
 
 With a Cloudflare API token (Workers Scripts Edit, D1 Edit) and the real `database_id` values in `wrangler.jsonc`:
