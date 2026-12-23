@@ -4,6 +4,7 @@ import {
   periodEnd, currentPeriod, hashPassword, normEmail,
 } from './lib.js';
 import { layout, copyField, kpi, table, bars, statusBadge } from './views.js';
+import { AUTO_DAYS, reviewCards, saleDecision, confirmMany } from './confirm.js';
 import { ingestOrder, parseCsv, PLATFORMS, REASONS } from './track.js';
 
 const NAV = [
@@ -62,6 +63,7 @@ async function dashboard(env, user, url) {
       FROM clicks k WHERE k.${campFilter} AND k.ts>=? AND k.is_bot=0 AND k.is_duplicate=0 GROUP BY k.platform ORDER BY clicks DESC`).bind(cv, since, cv, since).all(),
     env.DB.prepare(`SELECT strftime('%Y-%m-%d', ts/1000, 'unixepoch') d, COUNT(*) n FROM clicks WHERE ${campFilter} AND ts>=? AND is_bot=0 AND is_duplicate=0 GROUP BY d`).bind(cv, since).all(),
   ]);
+  const wait = await env.DB.prepare(`SELECT COUNT(*) n, COALESCE(SUM(a.commission),0) com FROM attributions a JOIN orders o ON o.id=a.order_id WHERE a.${campFilter} AND o.status='awaiting'`).bind(cv).first();
   const codeOnly = await env.DB.prepare(`SELECT COUNT(*) n FROM attributions a JOIN orders o ON o.id=a.order_id WHERE a.${campFilter} AND o.ordered_at>=? AND o.status='confirmed' AND a.method='code'`).bind(cv, since).first();
 
   const dayMap = Object.fromEntries(perDay.results.map((r) => [r.d, r.n]));
@@ -80,7 +82,8 @@ async function dashboard(env, user, url) {
   const onboarding = !campaigns.length
     ? `<div class="card"><h3>Get started in three steps</h3><ol><li><a href="/brand/campaigns">Create a campaign</a> with a landing page and commission rule.</li><li>Share the campaign join link with your creators and approve them.</li><li>Add the <a href="/brand/setup">tracking snippet</a> to your site and send sales by webhook or CSV.</li></ol></div>` : '';
 
-  const body = `<h1>Attribution dashboard</h1>${onboarding}${filters}
+  const waiting = wait.n ? `<div class="flash warn">${num(wait.n)} ${wait.n === 1 ? 'sale is' : 'sales are'} waiting for you to confirm, worth ${kes(wait.com)} in commission. <a href="/brand/orders">Review sales</a></div>` : '';
+  const body = `<h1>Attribution dashboard</h1>${onboarding}${waiting}${filters}
   <div class="grid kpis">
     ${kpi('Valid clicks', num(tot.valid), `${num(tot.total - tot.valid)} filtered (bots/duplicates)`)}
     ${kpi('Intent taps', num(intents.n), 'WhatsApp, call, cart, lead')}
@@ -254,6 +257,7 @@ async function campaignListed(req, env, user, cid) {
 
 // ---------------- Sales / orders ----------------
 async function ordersPage(env, user, url) {
+  const mayReview = canEdit(user) || canFinance(user);
   const rows = (await env.DB.prepare(
     `SELECT o.*, a.method, a.commission, a.statement_id, u.name AS creator FROM orders o
        LEFT JOIN attributions a ON a.order_id=o.id LEFT JOIN users u ON u.id=a.creator_id
@@ -265,13 +269,13 @@ async function ordersPage(env, user, url) {
     { label: 'Code / click', get: (o) => `<span class="mono">${esc(o.code || '')}</span>${o.click_id ? `<div class="hint mono">${esc(o.click_id)}</div>` : ''}`, raw: true },
     { label: 'Creator', get: (o) => (o.creator ? `${esc(o.creator)} <span class="badge mute">${esc(o.method)}</span>` : '<span class="muted">Not attributed</span>'), raw: true },
     { label: 'Commission', n: 1, get: (o) => (o.creator ? kes(o.commission) : '') },
-    { label: 'Status', get: (o) => statusBadge(o.status) + (o.statement_id ? ' <span class="badge mute">locked</span>' : ''), raw: true },
+    { label: 'Status', get: (o) => statusBadge(o.status) + (o.reject_reason && o.status === 'rejected' ? `<div class="hint">${esc(o.reject_reason)}</div>` : '') + (o.statement_id ? ' <span class="badge mute">locked</span>' : ''), raw: true },
   ], rows, 'No sales yet. Upload a CSV, add one below, or connect the webhook.');
   const tools = canEdit(user) || canFinance(user) ? `<div class="grid two">
     <div class="card"><h3>Upload a CSV of orders</h3><form method="post" action="/brand/orders/csv" enctype="multipart/form-data">
       <input type="file" name="file" accept=".csv,text/csv"><label>…or paste rows</label>
       <textarea name="text" placeholder="order_ref,value,code,click_id,date,status&#10;1001,4999,BF-ANNA-7KQ2,,2026-12-01,confirmed"></textarea>
-      <p class="hint">Columns: <code>order_ref,value,code,click_id,date,status</code>. M-Pesa till references work as order_ref. Re-uploading the same order is ignored; status <code>refunded</code> reverses an unlocked commission.</p>
+      <p class="hint">Columns: <code>order_ref,value,code,click_id,date,status</code>. M-Pesa till references work as order_ref. Re-uploading the same order is ignored; status <code>refunded</code> reverses an unlocked commission. Sales matched to a creator wait for you to confirm them above.</p>
       <button>Import orders</button></form></div>
     <div class="card"><h3>Add one sale</h3><form method="post" action="/brand/orders/manual">
       <label>Order ID or M-Pesa reference</label><input name="order_ref" required maxlength="120">
@@ -279,7 +283,7 @@ async function ordersPage(env, user, url) {
       <div><label>Discount code used</label><input name="code" maxlength="40"></div></div>
       <label>Order date</label><input name="ordered_at" type="date">
       <button>Add sale</button></form></div></div>` : '';
-  return page(user, '/brand/orders', 'Sales', `<h1>Sales</h1>${tools}<div class="card"><h3>Recent orders</h3>${t}</div>`, flashFrom(url));
+  return page(user, '/brand/orders', 'Sales', `<h1>Sales</h1>${await reviewCards(env, user, mayReview)}${tools}<div class="card"><h3>Recent orders</h3>${t}</div>`, flashFrom(url));
 }
 
 async function ordersCsv(req, env, user) {
@@ -302,7 +306,7 @@ async function ordersCsv(req, env, user) {
   }
   await audit(env, user, 'orders.csv', counts);
   return redirect('/brand/orders?ok=' + encodeURIComponent(
-    `Imported ${counts.created} new orders (${counts.attributed} attributed to creators). ${counts.duplicate} already existed, ${counts.refunded} refunds, ${counts.error} skipped.${counts.outside ? ` ${counts.outside} had a creator's code or click but fell outside the campaign dates or attribution window, so no commission was added.` : ''}`));
+    `Imported ${counts.created} new orders (${counts.attributed} attributed to creators${counts.attributed ? ', waiting for you to confirm' : ''}). ${counts.duplicate} already existed, ${counts.refunded} refunds, ${counts.error} skipped.${counts.outside ? ` ${counts.outside} had a creator's code or click but fell outside the campaign dates or attribution window, so no commission was added.` : ''}`));
 }
 
 async function ordersManual(req, env, user) {
@@ -311,7 +315,7 @@ async function ordersManual(req, env, user) {
   const res = await ingestOrder(env, user.workspace_id, {
     order_ref: str(f, 'order_ref', 120), value: str(f, 'value'), code: str(f, 'code', 40), ordered_at: str(f, 'ordered_at'),
   }, 'manual', user);
-  const msg = res.status === 'created' ? (res.attributed ? 'Sale added and attributed by ' + res.method + '.' : res.reason ? `Sale added without commission: ${REASONS[res.reason]}.` : 'Sale added, but no creator matched that code.')
+  const msg = res.status === 'created' ? (res.attributed ? `Sale added and attributed by ${res.method}. Confirm it once it is paid.` : res.reason ? `Sale added without commission: ${REASONS[res.reason]}.` : 'Sale added, but no creator matched that code.')
     : res.status === 'duplicate' ? 'That order ID already exists.' : res.error || 'Could not add the sale.';
   return redirect('/brand/orders?' + (res.status === 'created' ? 'ok=' : 'err=') + encodeURIComponent(msg));
 }
@@ -335,7 +339,7 @@ async function statementsPage(env, user, url) {
       ? `<form class="inline" method="post" action="/brand/statements/${s.id}/paid" data-confirm="Confirm you have paid ${esc(s.name)} ${esc(kes(s.amount))} directly?"><button class="sm">Mark paid</button></form>` : '', raw: true },
   ], rows, 'No statements yet.');
   const gen = canFinance(user) ? `<div class="card"><h3>Close a period</h3>
-    <p>${num(unlocked.n)} attributed sales worth <b>${kes(unlocked.amt)}</b> in commission are not on a statement yet.</p>
+    <p>${num(unlocked.n)} confirmed sales worth <b>${kes(unlocked.amt)}</b> in commission are not on a statement yet. Sales waiting for confirmation are left out until you <a href="/brand/orders">confirm them</a>.</p>
     <form method="post" action="/brand/statements" data-confirm="This locks the order list for each creator. Continue?">
     <div class="row" style="max-width:420px"><div><label>Period (month)</label><input name="period" type="month" value="${currentPeriod()}" required></div></div>
     <p class="hint">Creates one statement per creator covering every unlocked sale dated up to the end of that month. Locked statements cannot change; later refunds are flagged for the next period.</p>
@@ -409,18 +413,19 @@ async function setupPage(env, user, url) {
   <div class="card"><h3>1. Add the snippet to your website</h3><p>Paste this before <code>&lt;/head&gt;</code> on every page (or in Google Tag Manager). It remembers the creator's click for the campaign's attribution window, counts WhatsApp and call taps as intent events, and fills any hidden form field named <code>ma_click</code> or <code>ma_code</code> so your order form captures the creator.</p>
   ${copyField('snip', tag)}
   <p class="hint">Custom intents: add <code>data-ma-intent="add_to_cart"</code> (or <code>lead</code>, <code>checkout_start</code>) to any button, or call <code>MindAffiliate.track('lead')</code>.</p></div>
-  <div class="card"><h3>2. Send confirmed sales</h3>
+  <div class="card"><h3>2. Send sales</h3>
   <p><b>Easiest:</b> upload a CSV on the <a href="/brand/orders">Sales</a> page each week. <b>Automatic:</b> post each order to the signed webhook from your shop or backend.</p>
   <label>Webhook URL</label>${copyField('wh', url.origin + '/api/v1/orders')}
   <label>Workspace ID (X-MA-Workspace header)</label>${copyField('wid', ws.id)}
   <label>Signing secret</label>${owner ? copyField('sec', ws.webhook_secret) : '<p class="muted">Only the workspace owner can see the secret.</p>'}
   ${owner ? `<form method="post" action="/brand/setup/rotate" data-confirm="Rotate the secret? Your current integration stops working until you update it."><button class="sm ghost" style="margin-top:8px">Rotate secret</button></form>` : ''}
-  <pre>BODY='{"order_ref":"1001","value":4999,"code":"BF-ANNA-7KQ2","click_id":"","ordered_at":"2026-12-01T10:00:00+03:00"}'
+  <pre>BODY='{"order_ref":"1001","value":4999,"code":"BF-ANNA-7KQ2","click_id":"","ordered_at":"2026-12-01T10:00:00+03:00","status":"paid"}'
 SIG=$(printf '%s' "$BODY" | openssl dgst -sha256 -hmac "$SECRET" | cut -d' ' -f2)
 curl -X POST ${esc(url.origin)}/api/v1/orders \\
   -H "Content-Type: application/json" -H "X-MA-Workspace: ${esc(ws.id)}" -H "X-MA-Signature: $SIG" -d "$BODY"</pre>
+  <p class="hint">Send <code>"status":"paid"</code> only for orders the customer has already paid: they are confirmed at once. Leave the status out for unpaid, WhatsApp or cash-on-delivery orders. You confirm those on the <a href="/brand/orders">Sales</a> page, or send the same order_ref again as <code>paid</code> later. After ${AUTO_DAYS} days without an answer they are confirmed automatically.</p>
   <p class="hint">Send <code>"status":"refunded"</code> with the same order_ref to reverse a commission. Up to 100 orders per call as <code>{"orders":[...]}</code>. Shopify and WooCommerce plugins are coming in Phase 2.</p></div>
-  <div class="card"><h3>3. WhatsApp and M-Pesa till sales</h3><p>Ask buyers for the creator's discount code before payment, and record the M-Pesa reference as the order ID. Codes are matched first, so a WhatsApp sale with a code is credited even without a click.</p></div>`;
+  <div class="card"><h3>3. WhatsApp and M-Pesa till sales</h3><p>Ask buyers for the creator's discount code before payment, and record the M-Pesa reference as the order ID. Codes are matched first, so a WhatsApp sale with a code is credited even without a click. The sale waits on the Sales page until you confirm it was paid.</p></div>`;
   return page(user, '/brand/setup', 'Tracking setup', body, flashFrom(url));
 }
 
@@ -471,6 +476,8 @@ export async function brandRoutes(req, env, user, url) {
   if (p === '/brand/orders' && M === 'GET') return ordersPage(env, user, url);
   if (p === '/brand/orders/csv' && M === 'POST') return ordersCsv(req, env, user);
   if (p === '/brand/orders/manual' && M === 'POST') return ordersManual(req, env, user);
+  if (p === '/brand/orders/confirm' && M === 'POST') return canEdit(user) || canFinance(user) ? confirmMany(req, env, user) : forbidden(user);
+  if ((m = p.match(/^\/brand\/orders\/(\w+)\/(confirm|reject|keep)$/)) && M === 'POST') return canEdit(user) || canFinance(user) ? saleDecision(req, env, user, m[1], m[2]) : forbidden(user);
   if (p === '/brand/statements' && M === 'GET') return statementsPage(env, user, url);
   if (p === '/brand/statements' && M === 'POST') return statementsGenerate(req, env, user);
   if ((m = p.match(/^\/brand\/statements\/(\w+)$/)) && M === 'GET') {

@@ -1,6 +1,7 @@
 // Admin console (Mindful Marketing staff).
 import { esc, kes, num, fmtDate, html, redirect, form, str, audit } from './lib.js';
 import { layout, kpi, table, statusBadge, copyField } from './views.js';
+import { disputedRejections } from './confirm.js';
 import { staffReset, STAFF_MINUTES, PRIVATE } from './reset.js';
 
 const NAV = [['/admin', 'Overview'], ['/admin/workspaces', 'Brands'], ['/admin/creators', 'Creators'], ['/admin/fraud', 'Fraud review'], ['/admin/audit', 'Audit log']];
@@ -100,7 +101,7 @@ async function fraud(env, user, url) {
       { label: 'Unique IPs', n: 1, get: (r) => num(r.ips) }], rows, 'Nothing flagged.')}</div>
     <div class="card"><h3>Possible code leakage</h3><p class="hint">10+ code sales with almost no matching clicks: the code may be on a coupon site.</p>${table([
       { label: 'Code', get: (r) => `${esc(r.code)} · ${esc(r.name)}<div class="hint">${esc(r.brand)}</div>`, raw: true },
-      { label: 'Code sales', n: 1, get: (r) => num(r.n) }, { label: 'Without a click', n: 1, get: (r) => num(r.noclick) }], leaks, 'Nothing flagged.')}</div>`;
+      { label: 'Code sales', n: 1, get: (r) => num(r.n) }, { label: 'Without a click', n: 1, get: (r) => num(r.noclick) }], leaks, 'Nothing flagged.')}</div>${await disputedRejections(env)}`;
   return page(user, '/admin/fraud', 'Fraud review', body, url);
 }
 

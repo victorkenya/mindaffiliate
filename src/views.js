@@ -85,6 +85,8 @@ export const WHATSAPP = 'https://wa.me/254720430434?text=' + encodeURIComponent(
 
 export const WHATSAPP_RESET = 'https://wa.me/254720430434?text=' + encodeURIComponent('Hi Mindful Marketing, I forgot my MindAffiliate password.');
 
+export const WHATSAPP_REVIEW = (ref) => 'https://wa.me/254720430434?text=' + encodeURIComponent(`Hi Mindful Marketing, please review a rejected sale on MindAffiliate. Order: ${ref}`);
+
 const PUBLIC_NAV = [['/#how', 'How it works'], ['/#pricing', 'Pricing'], ['/signin', 'Sign in']];
 
 export function layout({ title, user, nav = [], active = '', body, flash, lang = 'en', portal = '', head = '', wide = false, description = '' }) {
@@ -146,10 +148,10 @@ export function bars(series) {
 export function statusBadge(s) {
   const map = {
     active: '', approved: '', confirmed: '', marked_paid: '',
-    pending: 'warn', owed: 'warn', paused: 'mute', ended: 'mute', refunded: 'mute',
-    suspended: 'bad', disputed: 'bad',
+    awaiting: 'warn', pending: 'warn', owed: 'warn', paused: 'mute', ended: 'mute', refunded: 'mute',
+    suspended: 'bad', disputed: 'bad', rejected: 'bad',
   };
-  const label = { marked_paid: 'marked paid' }[s] || s;
+  const label = { marked_paid: 'marked paid', awaiting: 'awaiting confirmation' }[s] || s;
   return `<span class="badge ${map[s] ?? 'mute'}">${esc(label)}</span>`;
 }
 
@@ -175,6 +177,12 @@ export const T = {
     openIntro: 'Brands listed these campaigns for any creator. When you ask to join, the brand sees your name, contact and profile, then decides.',
     noOpen: 'No campaigns are open to all creators right now. If a brand gave you a join code, enter it under My campaigns.',
     declined: 'The brand did not accept your request.', inCampaign: 'You are already in this campaign. See My campaigns.',
+    awaiting: 'Awaiting confirmation', unlocked: 'Confirmed, not yet on a statement', onStatements: 'on statements',
+    salesReview: 'Sales awaiting confirmation or rejected',
+    salesNote: 'Brands check WhatsApp, M-Pesa and uploaded sales before you earn on them. If a brand does not answer in time, the sale is confirmed automatically.',
+    noReview: 'No sales are waiting or rejected.', autoBy: 'Confirmed automatically after', reason: 'Reason',
+    whyWrong: 'Why is this rejection wrong?', disputed: 'You disputed this. Waiting for the brand.', brandReply: 'The brand kept the rejection',
+    askReview: 'Ask Mindful Marketing to review',
   },
   sw: {
     campaigns: 'Kampeni zangu', performance: 'Matokeo', earnings: 'Mapato unayodai', profile: 'Wasifu',
@@ -190,5 +198,11 @@ export const T = {
     openIntro: 'Chapa zimeweka kampeni hizi wazi kwa mbunifu yeyote. Ukiomba kujiunga, chapa itaona jina, mawasiliano na wasifu wako, kisha itaamua.',
     noOpen: 'Hakuna kampeni zilizo wazi kwa wabunifu wote kwa sasa. Ikiwa chapa ilikupa nambari ya kujiunga, iweke kwenye Kampeni zangu.',
     declined: 'Chapa haikukubali ombi lako.', inCampaign: 'Tayari uko kwenye kampeni hii. Tazama Kampeni zangu.',
+    awaiting: 'Yanasubiri uthibitisho', unlocked: 'Imethibitishwa, bado haiko kwenye taarifa', onStatements: 'kwenye taarifa',
+    salesReview: 'Mauzo yanayosubiri uthibitisho au yaliyokataliwa',
+    salesNote: 'Chapa hukagua mauzo ya WhatsApp, M-Pesa na yaliyopakiwa kabla ya kupata kamisheni. Chapa isipojibu kwa wakati, mauzo huthibitishwa yenyewe.',
+    noReview: 'Hakuna mauzo yanayosubiri au yaliyokataliwa.', autoBy: 'Yatathibitishwa yenyewe baada ya', reason: 'Sababu',
+    whyWrong: 'Kwa nini kukataliwa huku si sahihi?', disputed: 'Umepinga uamuzi huu. Subiri jibu la chapa.', brandReply: 'Chapa haikubadilisha uamuzi',
+    askReview: 'Omba Mindful Marketing ikague',
   },
 };

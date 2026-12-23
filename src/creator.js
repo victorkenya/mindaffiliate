@@ -2,6 +2,7 @@
 import { rid, now, esc, kes, num, kenyaDate, html, redirect, form, str, upperCode, audit } from './lib.js';
 import { layout, copyField, kpi, table, statusBadge, T } from './views.js';
 import { statementDetail } from './brand.js';
+import { creatorSales, disputeRejection } from './confirm.js';
 
 
 function nav(t) {
@@ -134,10 +135,11 @@ async function addMember(env, user, c, back) {
 
 async function performance(env, user, url) {
   const t = T[user.lang === 'sw' ? 'sw' : 'en'];
-  const [tot, intents, sales, byPlat, byCamp] = await Promise.all([
+  const [tot, intents, sales, wait, byPlat, byCamp] = await Promise.all([
     env.DB.prepare('SELECT COUNT(*) n FROM clicks k JOIN memberships m ON m.id=k.membership_id WHERE m.creator_id=? AND k.is_bot=0 AND k.is_duplicate=0').bind(user.id).first(),
     env.DB.prepare('SELECT COUNT(*) n FROM intent_events i JOIN memberships m ON m.id=i.membership_id WHERE m.creator_id=?').bind(user.id).first(),
     env.DB.prepare("SELECT COUNT(*) n, COALESCE(SUM(a.commission),0) com FROM attributions a JOIN orders o ON o.id=a.order_id WHERE a.creator_id=? AND o.status='confirmed'").bind(user.id).first(),
+    env.DB.prepare("SELECT COUNT(*) n, COALESCE(SUM(a.commission),0) com FROM attributions a JOIN orders o ON o.id=a.order_id WHERE a.creator_id=? AND o.status='awaiting'").bind(user.id).first(),
     env.DB.prepare('SELECT k.platform, COUNT(*) n FROM clicks k JOIN memberships m ON m.id=k.membership_id WHERE m.creator_id=? AND k.is_bot=0 AND k.is_duplicate=0 GROUP BY k.platform ORDER BY n DESC').bind(user.id).all(),
     env.DB.prepare(`SELECT c.id, c.name, c.leaderboard, w.name AS brand, m.id AS mid,
         (SELECT COUNT(*) FROM clicks k WHERE k.membership_id=m.id AND k.is_bot=0 AND k.is_duplicate=0) clicks,
@@ -156,7 +158,7 @@ async function performance(env, user, url) {
       { label: '', get: (r) => (r.id === c.mid ? `<b>${esc(r.name)} (${t.you})</b>` : esc(r.name.split(' ')[0])), raw: true },
       { label: t.sales, n: 1, get: (r) => num(r.sales) }], lb)}</div>`;
   }
-  const body = `<h1>${t.performance}</h1><div class="grid kpis">${kpi(t.clicks, num(tot.n))}${kpi(t.intents, num(intents.n))}${kpi(t.sales, num(sales.n))}${kpi(t.commission, kes(sales.com))}</div>
+  const body = `<h1>${t.performance}</h1><div class="grid kpis">${kpi(t.clicks, num(tot.n))}${kpi(t.intents, num(intents.n))}${kpi(t.sales, num(sales.n), `${t.awaiting}: ${num(wait.n)}`)}${kpi(t.commission, kes(sales.com), `${t.awaiting}: ${kes(wait.com)}`)}</div>
     <div class="grid two" style="margin-top:16px"><div class="card"><h3>${t.byPlatform}</h3>${table([{ label: '', get: (r) => r.platform }, { label: t.clicks, n: 1, get: (r) => num(r.n) }], byPlat.results)}</div>
     <div class="card"><h3>${t.campaigns}</h3>${table([{ label: '', get: (r) => `${r.name} · ${r.brand}` }, { label: t.clicks, n: 1, get: (r) => num(r.clicks) }, { label: t.sales, n: 1, get: (r) => num(r.sales) }, { label: t.commission, n: 1, get: (r) => kes(r.com) }], byCamp.results)}</div></div>${boards}`;
   return page(user, '/creator/performance', t.performance, body, flashFrom(url));
@@ -170,15 +172,16 @@ async function earnings(env, user, url) {
   const pending = await env.DB.prepare(
     "SELECT COALESCE(SUM(a.commission),0) amt FROM attributions a JOIN orders o ON o.id=a.order_id WHERE a.creator_id=? AND a.statement_id IS NULL AND o.status='confirmed'"
   ).bind(user.id).first();
+  const review = await creatorSales(env, user, t);
   const owed = rows.filter((r) => r.status !== 'marked_paid').reduce((s, r) => s + r.amount, 0);
   const paid = rows.filter((r) => r.status === 'marked_paid').reduce((s, r) => s + r.amount, 0);
   const body = `<h1>${t.earnings}</h1><div class="flash warn">${t.payNote}</div>
-    <div class="grid kpis">${kpi(t.owed, kes(owed), 'on statements')}${kpi('Not yet on a statement', kes(pending.amt))}${kpi(t.paid, kes(paid))}</div>
+    <div class="grid kpis">${kpi(t.awaiting, kes(review.amount))}${kpi(t.unlocked, kes(pending.amt))}${kpi(t.owed, kes(owed), t.onStatements)}${kpi(t.paid, kes(paid))}</div>
     <div class="card" style="margin-top:16px"><h3>${t.statements}</h3>${table([
       { label: '', get: (s) => `<a href="/creator/statements/${s.id}">${esc(s.period)}</a> · ${esc(s.brand)}`, raw: true },
       { label: '', n: 1, get: (s) => kes(s.amount) }, { label: '', get: (s) => statusBadge(s.status), raw: true },
       { label: '', get: (s) => s.status === 'owed' ? `<form method="post" action="/creator/statements/${s.id}/dispute" class="row" style="gap:6px;align-items:end"><input name="note" placeholder="${esc(t.disputeNote)}" required maxlength="300"><button class="sm danger" style="margin:0">${t.dispute}</button></form>` : '', raw: true },
-    ], rows)}</div>`;
+    ], rows)}</div>${review.html}`;
   return page(user, '/creator/earnings', t.earnings, body, flashFrom(url));
 }
 
@@ -228,6 +231,7 @@ export async function creatorRoutes(req, env, user, url) {
     return page(user, '/creator/earnings', 'Statement', `<p><a href="/creator/earnings">←</a></p>${d.html}`);
   }
   if ((m = p.match(/^\/creator\/statements\/(\w+)\/dispute$/)) && M === 'POST') return dispute(req, env, user, m[1]);
+  if ((m = p.match(/^\/creator\/sales\/(\w+)\/dispute$/)) && M === 'POST') return disputeRejection(req, env, user, m[1]);
   if (p === '/creator/profile' && M === 'GET') return profile(env, user, url);
   if (p === '/creator/profile' && M === 'POST') return profileSave(req, env, user);
   if (p === '/creator/lang' && M === 'POST') {
