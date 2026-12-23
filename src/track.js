@@ -32,8 +32,8 @@ export async function shortLink(req, env, ctx, slug) {
   const url = new URL(req.url);
   const row = await env.DB.prepare(
     `SELECT m.id AS mid, m.status AS mstatus, m.code, m.creator_id, c.id AS cid, c.landing_url, c.status AS cstatus,
-            c.name AS cname, c.starts_at, c.ends_at, c.window_days, w.status AS wstatus
-       FROM memberships m JOIN campaigns c ON c.id = m.campaign_id JOIN workspaces w ON w.id = c.workspace_id
+            c.name AS cname, c.starts_at, c.ends_at, c.window_days, w.status AS wstatus, u.delete_at
+       FROM memberships m JOIN campaigns c ON c.id = m.campaign_id JOIN workspaces w ON w.id = c.workspace_id JOIN users u ON u.id = m.creator_id
       WHERE m.slug = ?`
   ).bind(slug.toLowerCase()).first();
   if (!row) {
@@ -41,7 +41,7 @@ export async function shortLink(req, env, ctx, slug) {
       <body style="font:16px system-ui;padding:40px;text-align:center"><h1>Link not found</h1><p>This MindAffiliate link does not exist or has been removed.</p></body>`, 404);
   }
   const dest = new URL(row.landing_url);
-  const live = row.mstatus === 'approved' && row.cstatus === 'active' && row.wstatus === 'active' && (!row.starts_at || row.starts_at <= now()) && (!row.ends_at || row.ends_at > now());
+  const live = row.mstatus === 'approved' && !row.delete_at && row.cstatus === 'active' && row.wstatus === 'active' && (!row.starts_at || row.starts_at <= now()) && (!row.ends_at || row.ends_at > now());
   if (!live) return Response.redirect(dest.toString(), 302); // never break a creator's link; just don't count it
 
   const ua = req.headers.get('User-Agent') || '';
@@ -174,6 +174,7 @@ async function findByClick(env, workspaceId, clickId, when) {
 export const REASONS = {
   before_campaign_start: 'the sale is dated before the campaign started',
   after_campaign_end: 'the sale is dated after the campaign ended',
+  creator_leaving: 'the creator had already asked to delete their account',
   outside_attribution_window: "the creator's click is outside the attribution window",
 };
 
@@ -220,6 +221,11 @@ export async function ingestOrder(env, workspaceId, o, source, actor) {
   if (!match && clickId) {
     const r = await findByClick(env, workspaceId, clickId, when);
     if (r.match) { match = r.match; method = 'click'; } else reason = reason || r.reason;
+  }
+
+  if (match) { // sales after a creator asks to delete their account do not earn, so the account can be settled and closed
+    const u = await env.DB.prepare('SELECT delete_requested_at AS asked FROM users WHERE id=?').bind(match.creator_id).first();
+    if (u.asked && when.from > u.asked) { match = null; method = null; reason = 'creator_leaving'; }
   }
 
   const earns = match && sent !== 'refunded';

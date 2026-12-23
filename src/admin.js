@@ -2,6 +2,7 @@
 import { esc, kes, num, fmtDate, html, redirect, form, str, audit } from './lib.js';
 import { layout, kpi, table, statusBadge, copyField } from './views.js';
 import { disputedRejections } from './confirm.js';
+import { closingBadge, overdueDeletions, staffClosingNote } from './closing.js';
 import { staffReset, STAFF_MINUTES, PRIVATE } from './reset.js';
 
 const NAV = [['/admin', 'Overview'], ['/admin/workspaces', 'Brands'], ['/admin/creators', 'Creators'], ['/admin/fraud', 'Fraud review'], ['/admin/audit', 'Audit log']];
@@ -15,13 +16,13 @@ async function overview(env, user, url) {
   const q = (s) => env.DB.prepare(s).first();
   const [ws, pend, cr, camp, clk, sal] = await Promise.all([
     q("SELECT COUNT(*) n FROM workspaces"), q("SELECT COUNT(*) n FROM workspaces WHERE status='pending'"),
-    q("SELECT COUNT(*) n FROM users WHERE type='creator'"), q("SELECT COUNT(*) n FROM campaigns WHERE status='active'"),
+    q("SELECT COUNT(*) n FROM users WHERE type='creator' AND deleted_at IS NULL"), q("SELECT COUNT(*) n FROM campaigns WHERE status='active'"),
     q('SELECT COUNT(*) n FROM clicks WHERE ts > ' + (Date.now() - 30 * 86400e3)),
     q("SELECT COUNT(*) n, COALESCE(SUM(o.value),0) v FROM attributions a JOIN orders o ON o.id=a.order_id WHERE o.status='confirmed'"),
   ]);
   const body = `<h1>MindAffiliate admin</h1><div class="grid kpis">${kpi('Workspaces', num(ws.n), `${num(pend.n)} awaiting approval`)}${kpi('Creators', num(cr.n))}
     ${kpi('Active campaigns', num(camp.n))}${kpi('Clicks (30 days)', num(clk.n))}${kpi('Attributed sales', num(sal.n), kes(sal.v))}</div>
-    ${pend.n ? `<p style="margin-top:16px"><a class="btn" href="/admin/workspaces">Review ${pend.n} pending workspace(s)</a></p>` : ''}`;
+    ${staffClosingNote(await overdueDeletions(env))}${pend.n ? `<p style="margin-top:16px"><a class="btn" href="/admin/workspaces">Review ${pend.n} pending workspace(s)</a></p>` : ''}`;
   return page(user, '/admin', 'Admin', body, url);
 }
 
@@ -55,10 +56,10 @@ async function workspaceUpdate(req, env, user, id) {
 async function creators(env, user, url) {
   const rows = (await env.DB.prepare(
     `SELECT u.*, c.county, c.niche, c.tiktok, (SELECT COUNT(*) FROM memberships m WHERE m.creator_id=u.id) camps
-       FROM users u LEFT JOIN creators c ON c.user_id=u.id WHERE u.type='creator' ORDER BY u.created_at DESC LIMIT 500`
+       FROM users u LEFT JOIN creators c ON c.user_id=u.id WHERE u.type='creator' AND u.deleted_at IS NULL ORDER BY u.created_at DESC LIMIT 500`
   ).all()).results;
   const t = table([
-    { label: 'Creator', get: (r) => `${esc(r.name)}<div class="hint">${esc(r.phone || '')} ${esc(r.email || '')}</div>`, raw: true },
+    { label: 'Creator', get: (r) => `${esc(r.name)}${closingBadge(r)}<div class="hint">${esc(r.phone || '')} ${esc(r.email || '')}</div>`, raw: true },
     { label: 'County', get: (r) => r.county || '' }, { label: 'Niche', get: (r) => r.niche || '' }, { label: 'Handle', get: (r) => r.tiktok || '' },
     { label: 'Campaigns', n: 1, get: (r) => num(r.camps) }, { label: 'Joined', get: (r) => fmtDate(r.created_at) },
     { label: 'Password', get: (r) => `<details><summary>Reset</summary><form method="post" action="/admin/creators/${r.id}/reset" style="min-width:220px">
