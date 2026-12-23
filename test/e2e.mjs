@@ -64,6 +64,7 @@ for (const path of ['/', '/signin', '/brand/signup', '/creator/signup']) {
   r = await anon(path);
   ok(r.text.includes('<a href="/privacy">Privacy Policy</a>') && r.text.includes('<a href="/terms">Terms of Service</a>'), `${path}: footer links to privacy and terms`);
 }
+ok((await anon('/terms')).text.includes('We do not owe creators commission') && (await anon('/creator/signup')).text.includes('MindAffiliate never holds or sends it'), 'terms and creator sign-up say brands, not MindAffiliate, pay creators');
 r = await anon('/brand/signup');
 ok(/<input id="f-accept"[^>]*required>/.test(r.text) && !/<input id="f-accept"[^>]*checked/.test(r.text) && !r.text.includes('18 or over'), 'brand sign-up has an unticked acceptance box');
 r = await anon('/creator/signup');

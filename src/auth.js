@@ -158,7 +158,7 @@ export function creatorSignupPage(env, url, err) {
       <label for="f-handle">TikTok / Instagram handle</label><input id="f-handle" name="handle" maxlength="80" placeholder="@yourname">
       <label for="f-lang">Language</label><select id="f-lang" name="lang"><option value="en">English</option><option value="sw">Kiswahili</option></select>
       <label for="f-password">Password</label><input id="f-password" name="password" type="password" required minlength="8" autocomplete="new-password">
-      <p class="hint">Free for creators, always.</p>
+      <p class="hint">Free for creators, always. Brands pay your commission directly to you. MindAffiliate tracks clicks and sales; it never holds or sends the money.</p>
       ${acceptField(env, { adult: true })}`,
     alt: `Already joined? <a href="/creator/login">Sign in</a>`,
   });

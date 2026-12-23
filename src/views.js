@@ -170,13 +170,13 @@ export function turnstile(env) {
 // Creator-facing strings (English / Kiswahili). Swahili is a first draft for native review.
 export const T = {
   en: {
-    campaigns: 'My campaigns', performance: 'Performance', earnings: 'Earnings owed', profile: 'Profile',
+    campaigns: 'My campaigns', performance: 'Performance', earnings: 'Owed by brands', profile: 'Profile',
     join: 'Join a campaign', joinCode: 'Campaign join code', joinBtn: 'Join', link: 'Your link', code: 'Your discount code',
-    clicks: 'Clicks', intents: 'Intent taps', sales: 'Confirmed sales', owed: 'Owed to you', paid: 'Marked paid',
+    clicks: 'Clicks', intents: 'Intent taps', sales: 'Confirmed sales', owed: 'Brands owe you', paid: 'Marked paid',
     pendingApproval: 'Waiting for brand approval', brief: 'Brief', disclosure: 'Disclosure rule',
     perPlatform: 'Links per platform', noCampaigns: 'You have not joined any campaigns yet. Browse the campaigns open to all creators, or enter a join code from a brand.',
     statements: 'Statements', dispute: 'Dispute', disputeNote: 'What is wrong with this statement?',
-    payNote: 'Brands pay you directly (M-Pesa or bank). MindAffiliate only shows what you are owed.',
+    payNote: 'Brands owe you this money and pay you directly (M-Pesa or bank). MindAffiliate only tracks clicks and sales. It never holds money, sends it or pays for a brand. If a payment is late, tell the brand with Dispute on the statement.',
     byPlatform: 'By platform', commission: 'Commission', leaderboard: 'Leaderboard', you: 'you',
     open: 'Find campaigns', request: 'Request to join', starts: 'Starts', ends: 'Ends',
     ofSale: 'of each confirmed sale', perSale: 'per confirmed sale',
@@ -190,13 +190,13 @@ export const T = {
     whyWrong: 'Why is this rejection wrong?', disputed: 'You disputed this. Waiting for the brand.', brandReply: 'The brand checked again and kept the rejection. This is final',
   },
   sw: {
-    campaigns: 'Kampeni zangu', performance: 'Matokeo', earnings: 'Mapato unayodai', profile: 'Wasifu',
+    campaigns: 'Kampeni zangu', performance: 'Matokeo', earnings: 'Unachodai chapa', profile: 'Wasifu',
     join: 'Jiunge na kampeni', joinCode: 'Nambari ya kujiunga', joinBtn: 'Jiunge', link: 'Kiungo chako', code: 'Nambari yako ya punguzo',
-    clicks: 'Mibofyo', intents: 'Nia (mibofyo ya WhatsApp n.k.)', sales: 'Mauzo yaliyothibitishwa', owed: 'Unadai', paid: 'Imelipwa',
+    clicks: 'Mibofyo', intents: 'Nia (mibofyo ya WhatsApp n.k.)', sales: 'Mauzo yaliyothibitishwa', owed: 'Unazidai chapa', paid: 'Imelipwa',
     pendingApproval: 'Inasubiri idhini ya chapa', brief: 'Maelezo', disclosure: 'Sheria ya kutangaza',
     perPlatform: 'Viungo kwa kila jukwaa', noCampaigns: 'Bado hujajiunga na kampeni yoyote. Tazama kampeni zilizo wazi kwa wabunifu wote, au weka nambari ya kujiunga kutoka kwa chapa.',
     statements: 'Taarifa za malipo', dispute: 'Pinga', disputeNote: 'Kuna tatizo gani na taarifa hii?',
-    payNote: 'Chapa hukulipa moja kwa moja (M-Pesa au benki). MindAffiliate huonyesha tu kiasi unachodai.',
+    payNote: 'Chapa ndizo zinazodaiwa pesa hizi, na hukulipa moja kwa moja (M-Pesa au benki). MindAffiliate hufuatilia mibofyo na mauzo tu. Haishiki pesa, haitumi pesa wala hailipi kwa niaba ya chapa. Malipo yakichelewa, tumia Pinga kwenye taarifa kuijulisha chapa.',
     byPlatform: 'Kwa jukwaa', commission: 'Kamisheni', leaderboard: 'Orodha ya washindi', you: 'wewe',
     open: 'Tafuta kampeni', request: 'Omba kujiunga', starts: 'Inaanza', ends: 'Inaisha',
     ofSale: 'ya kila mauzo yaliyothibitishwa', perSale: 'kwa kila mauzo yaliyothibitishwa',

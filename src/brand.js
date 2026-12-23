@@ -392,8 +392,9 @@ export async function statementDetail(env, user, id, scope) {
        JOIN orders o ON o.id=a.order_id JOIN campaigns c ON c.id=a.campaign_id WHERE a.statement_id=? ORDER BY o.ordered_at`
   ).bind(id).all()).results;
   return { s, html: `<h1>Statement ${esc(s.period)} ${statusBadge(s.status)}</h1>
-    <div class="grid kpis">${kpi('Brand', s.brand)}${kpi('Creator', s.creator)}${kpi('Amount owed', kes(s.amount))}${kpi('Orders', num(s.order_count))}</div>
+    <div class="grid kpis">${kpi('Brand', s.brand)}${kpi('Creator', s.creator)}${kpi(s.status === 'marked_paid' ? 'Amount' : 'Owed by the brand', kes(s.amount))}${kpi('Orders', num(s.order_count))}</div>
     ${s.paid_at ? `<p class="hint">Marked paid by the brand on ${fmtDate(s.paid_at)}.</p>` : ''}
+    <p class="hint">This statement is a record. ${esc(s.brand)} owes this commission and pays ${esc(s.creator)} directly. MindAffiliate does not hold or send the money.</p>
     ${s.dispute_note ? `<div class="flash err">Disputed: ${esc(s.dispute_note)}</div>` : ''}
     <div class="card" style="margin-top:16px"><h3>Locked order list</h3>${table([
       { label: 'Order', get: (o) => o.order_ref }, { label: 'Date', get: (o) => fmtDate(o.ordered_at) }, { label: 'Campaign', get: (o) => o.campaign },
