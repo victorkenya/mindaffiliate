@@ -35,7 +35,7 @@ ${grid(['Who', 'What', 'Is it required?'], [
     ['Creators', 'County, niche, social media handles', 'No'],
     ['People who tap a creator’s link', 'Time, platform, device type, country, a click ID, and two scrambled (salted and hashed) codes: one made from the IP address, and one from the IP address together with the browser details the device sends. We do not store the IP address or the full browser details themselves', 'Collected automatically when a live link is used'],
     ['Shoppers on a brand’s site', 'The click ID, and whether WhatsApp, call, cart or enquiry buttons were tapped after that click', 'Collected if the brand uses our site code'],
-    ['Sales sent to us by brands', 'Order or M-Pesa reference, amount, date, discount code, click ID, status', 'The brand decides to send it. Brands must not send us shoppers’ names, phone numbers or card details'],
+    ['Sales sent to us by brands', 'Order or M-Pesa reference, amount, date, discount code, click ID, status. ' + gap('Only once the sale confirmation step is live: For a creator’s sale, also whether it was confirmed or rejected, who decided and when, the reason, and any dispute and answer'), 'The brand decides to send it. Brands must not send us shoppers’ names, phone numbers or card details'],
     ['All account users', 'Records of important actions, such as approvals and statement changes', 'Yes, for security and dispute handling'],
   ])}
 <p>We do not ask for ID numbers, bank details or M-Pesa PINs. We never hold or move money.</p>
@@ -145,6 +145,7 @@ ${list([
     '<b>Discount code first.</b> If an order carries an approved creator’s code and is dated within the campaign, that creator is credited, even if another creator’s link was tapped.',
     '<b>Then the click.</b> If no code applies, the order goes to the creator whose click ID it carries. The click must fall within the campaign dates, and the order within the tracking period.',
     '<b>One credit per order.</b> An order reference counts once. Repeats are ignored.',
+    gap('Only once the sale confirmation step is live: Confirmation. A sale matched to a creator earns commission only once it is confirmed. Orders a brand’s own system sends as already paid are confirmed at once. For all others, the brand confirms the sale, or rejects it with a reason. If it does neither within 14 days of the sale being recorded, the sale is confirmed automatically and can no longer be rejected. Only confirmed sales go on a statement.'),
     '<b>Refunds.</b> A refunded or charged-back order loses its commission. If the statement is already locked, the brand adjusts the next one.',
     '<b>Not counted:</b> bot traffic, and orders outside the campaign’s dates or tracking period. Repeat clicks within 30 minutes are recorded but left out of click totals.',
   ], 'ol')}
@@ -156,6 +157,7 @@ ${list([
     'If you still disagree, either side can ask us to review. We check the clicks, codes, orders and audit log, and share a written finding within 10 working days.',
     'Our finding covers what the system recorded. The brand remains responsible for payment, and both sides keep their legal rights.',
     'Undisputed amounts must still be paid on time.',
+    gap('Only once the sale confirmation step is live: Rejected sales. A creator can dispute a rejection once, in the portal, within 14 days of it (time limit to confirm). The brand then confirms the sale or answers within 10 working days (time limit to confirm). After that, either side can ask us to review, as in step 3.'),
   ], 'ol')}
 
 <h2>8. Traffic that is not allowed</h2>
