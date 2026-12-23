@@ -2,7 +2,9 @@
 import { rid, now, esc, kes, num, kenyaDate, html, redirect, form, str, upperCode, audit } from './lib.js';
 import { layout, copyField, kpi, table, statusBadge, T } from './views.js';
 import { statementDetail } from './brand.js';
-import { creatorSales, disputeRejection } from './confirm.js';
+import { creatorSales, disputeRejection, salesEvidence, openQuestions } from './confirm.js';
+import { VERSIONS, ruleList, ruleHistory } from './rules.js';
+import { brandRecords, recordLine } from './trust.js';
 import { alertBrand } from './alerts.js';
 
 
@@ -24,16 +26,20 @@ function flashFrom(url) {
 
 const QR_JS = `<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js" onerror="document.querySelectorAll('.qrwrap').forEach(function(e){e.style.display='none'})"></script><script>document.querySelectorAll('[data-qr]').forEach(function(el){try{var q=qrcode(0,'M');q.addData(el.dataset.qr);q.make();el.innerHTML=q.createSvgTag({cellSize:4,margin:0,scalable:true})}catch(e){el.parentNode.style.display='none'}})</script>`;
 
+// What a creator can check before and after joining: the brand's record and the rules it accepted.
+const ruleDetails = (c, t, lang) => `<details style="margin-top:10px"><summary>${t.rules}</summary>${ruleList(c, lang)}${ruleHistory(c, lang)}${c.channel === 'codes' ? `<p class="hint">${t.codesOnly}</p>` : ''}</details>`;
+
 const goBase = (env, url) => env.GO_BASE || `${url.origin}/r`;
 
 async function home(env, user, url) {
   const t = T[user.lang === 'sw' ? 'sw' : 'en'];
   const rows = (await env.DB.prepare(
-    `SELECT m.*, c.name AS cname, c.product, c.brief, c.disclosure, c.rule_type, c.rule_value, c.status AS cstatus, c.ends_at, w.name AS brand
+    `SELECT m.*, c.name AS cname, c.product, c.brief, c.disclosure, c.rule_type, c.rule_value, c.window_days, c.channel, c.status AS cstatus, c.ends_at, w.name AS brand, w.status AS wstatus, ${VERSIONS}
        FROM memberships m JOIN campaigns c ON c.id=m.campaign_id JOIN workspaces w ON w.id=c.workspace_id
       WHERE m.creator_id=? ORDER BY m.created_at DESC`
   ).bind(user.id).all()).results;
-  const base = goBase(env, url);
+  const base = goBase(env, url), lang = user.lang === 'sw' ? 'sw' : 'en';
+  const questions = await openQuestions(env, user);
   const cards = rows.map((m, i) => {
     const link = `${base}/${m.slug}`;
     const rule = m.rule_type === 'percent' ? `${m.rule_value}%` : kes(m.rule_value);
@@ -42,6 +48,7 @@ async function home(env, user, url) {
     }
     const plat = ['tiktok', 'instagram', 'whatsapp', 'x', 'youtube'].map((p) => `<tr><td>${p}</td><td>${copyField(`l${i}${p}`, `${link}?p=${p}`)}</td></tr>`).join('');
     return `<div class="card"><h3>${esc(m.cname)} · ${esc(m.brand)} ${m.cstatus !== 'active' ? statusBadge(m.cstatus) : ''}</h3>
+      ${m.wstatus === 'paused' ? `<div class="flash warn">${t.brandPaused}</div>` : ''}
       <p class="hint">${esc(m.product || '')} · ${t.commission}: <b>${esc(rule)}</b>${m.ends_at ? ' · ends ' + kenyaDate(m.ends_at) : ''}</p>
       <div class="grid two"><div>
         <label>${t.link}</label>${copyField('l' + i, link)}
@@ -49,11 +56,11 @@ async function home(env, user, url) {
         <details style="margin-top:10px"><summary>${t.perPlatform}</summary><table>${plat}</table></details>
       </div><div class="qrwrap" style="text-align:center"><div class="qr" data-qr="${esc(link + '?p=qr')}" style="margin:8px auto"></div><div class="hint">QR for posters and packaging</div></div></div>
       ${m.brief ? `<details style="margin-top:10px"><summary>${t.brief}</summary><p style="white-space:pre-wrap">${esc(m.brief)}</p></details>` : ''}
-      ${m.disclosure ? `<p class="hint"><b>${t.disclosure}:</b> ${esc(m.disclosure)}</p>` : ''}</div>`;
+      ${m.disclosure ? `<p class="hint"><b>${t.disclosure}:</b> ${esc(m.disclosure)}</p>` : ''}${ruleDetails(m, t, lang)}</div>`;
   }).join('');
   const join = `<div class="card"><h3>${t.join}</h3><form method="post" action="/creator/join" class="row" style="align-items:end">
     <div><label>${t.joinCode}</label><input name="code" required maxlength="12" style="text-transform:uppercase"></div><div><button style="margin-top:0">${t.joinBtn}</button></div></form></div>`;
-  return page(user, '/creator', t.campaigns, `<h1>${t.campaigns}</h1>${rows.length ? '' : `<p class="muted">${t.noCampaigns}</p><p><a class="btn" style="margin-top:0" href="/creator/open">${t.open}</a></p>`}${join}${cards}${QR_JS}`, flashFrom(url));
+  return page(user, '/creator', t.campaigns, `<h1>${t.campaigns}</h1>${questions ? `<div class="flash warn">${t.turnedDown}: ${num(questions)}. <a href="/creator/earnings">${t.seeWhy}</a></div>` : ''}${rows.length ? '' : `<p class="muted">${t.noCampaigns}</p><p><a class="btn" style="margin-top:0" href="/creator/open">${t.open}</a></p>`}${join}${cards}${QR_JS}`, flashFrom(url));
 }
 
 // Campaigns a brand has listed for every creator, and that can take new creators now.
@@ -63,10 +70,11 @@ const OPEN_SQL = `FROM campaigns c JOIN workspaces w ON w.id=c.workspace_id
 async function openCampaigns(env, user, url) {
   const t = T[user.lang === 'sw' ? 'sw' : 'en'];
   const rows = (await env.DB.prepare(
-    `SELECT c.id, c.name, c.product, c.brief, c.disclosure, c.rule_type, c.rule_value, c.starts_at, c.ends_at, w.name AS brand,
+    `SELECT c.id, c.name, c.product, c.brief, c.disclosure, c.rule_type, c.rule_value, c.window_days, c.channel, c.workspace_id, c.starts_at, c.ends_at, w.name AS brand, ${VERSIONS},
         (SELECT m.status FROM memberships m WHERE m.campaign_id=c.id AND m.creator_id=?) AS mstatus
        ${OPEN_SQL} ORDER BY c.created_at DESC LIMIT 100`
   ).bind(user.id, now()).all()).results;
+  const lang = user.lang === 'sw' ? 'sw' : 'en', records = await brandRecords(env, rows.map((c) => c.workspace_id));
   const cards = rows.map((c) => {
     const dates = [c.starts_at > now() ? `${t.starts} ${kenyaDate(c.starts_at)}` : '', c.ends_at ? `${t.ends} ${kenyaDate(c.ends_at)}` : ''].filter(Boolean).join(' · ');
     const state = { pending: t.pendingApproval, declined: t.declined }[c.mstatus];
@@ -76,7 +84,7 @@ async function openCampaigns(env, user, url) {
       ${c.product ? `<p>${esc(c.product)}</p>` : ''}<p>${t.commission}: <b>${c.rule_type === 'percent' ? `${c.rule_value}% ${t.ofSale}` : `${esc(kes(c.rule_value))} ${t.perSale}`}</b></p>
       ${dates ? `<p class="hint">${dates}</p>` : ''}
       ${c.brief ? `<details><summary>${t.brief}</summary><p style="white-space:pre-wrap">${esc(c.brief)}</p></details>` : ''}
-      ${c.disclosure ? `<p class="hint"><b>${t.disclosure}:</b> ${esc(c.disclosure)}</p>` : ''}${action}</div>`;
+      ${c.disclosure ? `<p class="hint"><b>${t.disclosure}:</b> ${esc(c.disclosure)}</p>` : ''}<p class="hint"><b>${t.record}:</b> ${esc(recordLine(records[c.workspace_id], lang))}</p>${ruleDetails(c, t, lang)}${action}</div>`;
   }).join('');
   return page(user, '/creator/open', t.open, `<h1>${t.open}</h1><p class="muted">${rows.length ? t.openIntro : t.noOpen}</p><div class="grid two">${cards}</div>`, flashFrom(url));
 }
@@ -89,13 +97,15 @@ async function requestJoin(env, user, id, alert) {
 
 async function joinPreview(env, user, url, code) {
   const c = await env.DB.prepare(
-    `SELECT c.*, w.name AS brand FROM campaigns c JOIN workspaces w ON w.id=c.workspace_id WHERE c.join_code=? AND c.status='active'`
+    `SELECT c.*, w.name AS brand, ${VERSIONS} FROM campaigns c JOIN workspaces w ON w.id=c.workspace_id WHERE c.join_code=? AND c.status='active' AND w.status NOT IN ('paused','suspended')`
   ).bind(code.toUpperCase()).first();
   const t = T[user.lang === 'sw' ? 'sw' : 'en'];
   if (!c) return page(user, '/creator', 'Not found', `<div class="card"><h1>Campaign not found</h1><p>This join link is closed or wrong.</p></div>`);
+  const lang = user.lang === 'sw' ? 'sw' : 'en', record = (await brandRecords(env, [c.workspace_id]))[c.workspace_id];
   const body = `<div class="card" style="max-width:560px"><h1>${esc(c.name)}</h1><p><b>${esc(c.brand)}</b> · ${esc(c.product || '')}</p>
     <p>${t.commission}: <b>${c.rule_type === 'percent' ? c.rule_value + '% of each confirmed sale' : kes(c.rule_value) + ' per confirmed sale'}</b></p>
     ${c.brief ? `<p style="white-space:pre-wrap">${esc(c.brief)}</p>` : ''}${c.disclosure ? `<p class="hint">${t.disclosure}: ${esc(c.disclosure)}</p>` : ''}
+    <p><b>${t.record}:</b> ${esc(recordLine(record, lang))}</p>${ruleDetails(c, t, lang)}
     <form method="post" action="/creator/join"><input type="hidden" name="code" value="${esc(c.join_code)}"><button>${t.joinBtn}</button></form></div>`;
   return page(user, '/creator', c.name, body);
 }
@@ -115,7 +125,7 @@ async function uniqueCode(env, workspaceId, prefix, name) {
 async function join(req, env, user, alert) {
   const f = await form(req);
   const code = str(f, 'code', 12).toUpperCase();
-  const c = await env.DB.prepare("SELECT * FROM campaigns WHERE join_code=? AND status='active'").bind(code).first();
+  const c = await env.DB.prepare("SELECT c.* FROM campaigns c JOIN workspaces w ON w.id=c.workspace_id WHERE c.join_code=? AND c.status='active' AND w.status NOT IN ('paused','suspended')").bind(code).first();
   if (!c) return redirect('/creator?err=' + encodeURIComponent(user.lang === 'sw' ? 'Nambari hiyo haipo.' : 'That join code does not match an open campaign.'));
   return addMember(env, user, c, '/creator', alert);
 }
@@ -163,7 +173,7 @@ async function performance(env, user, url) {
   }
   const body = `<h1>${t.performance}</h1><div class="grid kpis">${kpi(t.clicks, num(tot.n))}${kpi(t.intents, num(intents.n))}${kpi(t.sales, num(sales.n), `${t.awaiting}: ${num(wait.n)}`)}${kpi(t.commission, kes(sales.com), `${t.awaiting}: ${kes(wait.com)}`)}</div>
     <div class="grid two" style="margin-top:16px"><div class="card"><h3>${t.byPlatform}</h3>${table([{ label: '', get: (r) => r.platform }, { label: t.clicks, n: 1, get: (r) => num(r.n) }], byPlat.results)}</div>
-    <div class="card"><h3>${t.campaigns}</h3>${table([{ label: '', get: (r) => `${r.name} · ${r.brand}` }, { label: t.clicks, n: 1, get: (r) => num(r.clicks) }, { label: t.sales, n: 1, get: (r) => num(r.sales) }, { label: t.commission, n: 1, get: (r) => kes(r.com) }], byCamp.results)}</div></div>${boards}`;
+    <div class="card"><h3>${t.campaigns}</h3>${table([{ label: '', get: (r) => `${r.name} · ${r.brand}` }, { label: t.clicks, n: 1, get: (r) => num(r.clicks) }, { label: t.sales, n: 1, get: (r) => num(r.sales) }, { label: t.commission, n: 1, get: (r) => kes(r.com) }], byCamp.results)}</div></div>${await salesEvidence(env, user, t)}${boards}`;
   return page(user, '/creator/performance', t.performance, body, flashFrom(url));
 }
 

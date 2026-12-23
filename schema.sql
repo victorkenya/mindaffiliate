@@ -6,7 +6,8 @@ CREATE TABLE IF NOT EXISTS workspaces (
   name TEXT NOT NULL,
   kind TEXT NOT NULL DEFAULT 'brand',          -- brand | agency
   plan TEXT NOT NULL DEFAULT 'pilot',          -- pilot | starter | growth | agency | enterprise
-  status TEXT NOT NULL DEFAULT 'pending',      -- pending | active | suspended
+  status TEXT NOT NULL DEFAULT 'pending',      -- pending | active | paused | suspended
+  pause_reason TEXT,                           -- why staff paused the brand; the brand sees it
   webhook_secret TEXT NOT NULL,
   created_at INTEGER NOT NULL
 );
@@ -68,10 +69,25 @@ CREATE TABLE IF NOT EXISTS campaigns (
   disclosure TEXT,
   leaderboard INTEGER NOT NULL DEFAULT 0,
   listed INTEGER NOT NULL DEFAULT 0,           -- 1: shown to every signed-in creator on /creator/open
-  status TEXT NOT NULL DEFAULT 'active',       -- active | paused | ended
+  status TEXT NOT NULL DEFAULT 'active',       -- draft (not open yet) | active | paused | ended
+  channel TEXT,                                -- website | codes (WhatsApp, phone, shop); null: opened before this was asked
+  test_click TEXT,                             -- click ID in the brand's own test link
+  test_passed_at INTEGER, test_note TEXT,      -- last successful test order; what was wrong with the last failed one
   starts_at INTEGER, ends_at INTEGER,
   created_at INTEGER NOT NULL
 );
+
+-- The rules a brand accepted for a campaign, one row per acceptance. A sale follows the row in force when it was made.
+CREATE TABLE IF NOT EXISTS rule_versions (
+  id TEXT PRIMARY KEY,
+  campaign_id TEXT NOT NULL REFERENCES campaigns(id),
+  rule_type TEXT NOT NULL,
+  rule_value REAL NOT NULL,
+  window_days INTEGER NOT NULL,
+  accepted_by TEXT,                            -- brand user id; null: rules that applied before acceptance was asked
+  accepted_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS rule_versions_campaign ON rule_versions(campaign_id, accepted_at);
 
 -- One link + one code per creator per campaign
 CREATE TABLE IF NOT EXISTS memberships (
@@ -126,9 +142,11 @@ CREATE TABLE IF NOT EXISTS orders (
   created_at INTEGER NOT NULL,
   decided_at INTEGER,                          -- when an awaiting sale was confirmed or rejected
   decided_by TEXT,                             -- brand user id, 'auto' (time limit) or 'webhook'
-  reject_reason TEXT,
-  dispute_note TEXT,                           -- the creator's answer to a rejection
-  dispute_reply TEXT,                          -- the brand's reason for keeping the rejection
+  reason_code TEXT,                            -- why it was rejected or refunded: a key of SALE_REASONS in src/rules.js
+  reject_reason TEXT,                          -- the brand's note on that; before reason codes, the whole reason
+  dispute_note TEXT,                           -- the creator's question about a rejection or refund
+  disputed_at INTEGER,
+  dispute_reply TEXT,                          -- the brand's reason for keeping its decision
   UNIQUE(workspace_id, order_ref)
 );
 
