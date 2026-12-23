@@ -1,11 +1,11 @@
 // Creator portal (creator login). Mobile-first, English / Kiswahili.
-import { rid, now, esc, kes, num, fmtDate, html, redirect, form, str, upperCode, audit } from './lib.js';
+import { rid, now, esc, kes, num, kenyaDate, html, redirect, form, str, upperCode, audit } from './lib.js';
 import { layout, copyField, kpi, table, statusBadge, T } from './views.js';
 import { statementDetail } from './brand.js';
 
 
 function nav(t) {
-  return [['/creator', t.campaigns], ['/creator/performance', t.performance], ['/creator/earnings', t.earnings], ['/creator/profile', t.profile]];
+  return [['/creator', t.campaigns], ['/creator/open', t.open], ['/creator/performance', t.performance], ['/creator/earnings', t.earnings], ['/creator/profile', t.profile]];
 }
 
 function page(user, active, title, body, flash) {
@@ -36,11 +36,11 @@ async function home(env, user, url) {
     const link = `${base}/${m.slug}`;
     const rule = m.rule_type === 'percent' ? `${m.rule_value}%` : kes(m.rule_value);
     if (m.status !== 'approved') {
-      return `<div class="card"><h3>${esc(m.cname)} · ${esc(m.brand)} ${statusBadge(m.status)}</h3><p class="muted">${m.status === 'pending' ? t.pendingApproval : ''}</p></div>`;
+      return `<div class="card"><h3>${esc(m.cname)} · ${esc(m.brand)} ${statusBadge(m.status)}</h3><p class="muted">${m.status === 'pending' ? t.pendingApproval : m.status === 'declined' ? t.declined : ''}</p></div>`;
     }
     const plat = ['tiktok', 'instagram', 'whatsapp', 'x', 'youtube'].map((p) => `<tr><td>${p}</td><td>${copyField(`l${i}${p}`, `${link}?p=${p}`)}</td></tr>`).join('');
     return `<div class="card"><h3>${esc(m.cname)} · ${esc(m.brand)} ${m.cstatus !== 'active' ? statusBadge(m.cstatus) : ''}</h3>
-      <p class="hint">${esc(m.product || '')} · ${t.commission}: <b>${esc(rule)}</b>${m.ends_at ? ' · ends ' + fmtDate(m.ends_at) : ''}</p>
+      <p class="hint">${esc(m.product || '')} · ${t.commission}: <b>${esc(rule)}</b>${m.ends_at ? ' · ends ' + kenyaDate(m.ends_at) : ''}</p>
       <div class="grid two"><div>
         <label>${t.link}</label>${copyField('l' + i, link)}
         <label>${t.code}</label>${copyField('c' + i, m.code)}
@@ -51,7 +51,38 @@ async function home(env, user, url) {
   }).join('');
   const join = `<div class="card"><h3>${t.join}</h3><form method="post" action="/creator/join" class="row" style="align-items:end">
     <div><label>${t.joinCode}</label><input name="code" required maxlength="12" style="text-transform:uppercase"></div><div><button style="margin-top:0">${t.joinBtn}</button></div></form></div>`;
-  return page(user, '/creator', t.campaigns, `<h1>${t.campaigns}</h1>${rows.length ? '' : `<p class="muted">${t.noCampaigns}</p>`}${join}${cards}${QR_JS}`, flashFrom(url));
+  return page(user, '/creator', t.campaigns, `<h1>${t.campaigns}</h1>${rows.length ? '' : `<p class="muted">${t.noCampaigns}</p><p><a class="btn" style="margin-top:0" href="/creator/open">${t.open}</a></p>`}${join}${cards}${QR_JS}`, flashFrom(url));
+}
+
+// Campaigns a brand has listed for every creator, and that can take new creators now.
+const OPEN_SQL = `FROM campaigns c JOIN workspaces w ON w.id=c.workspace_id
+  WHERE c.listed=1 AND c.status='active' AND w.status='active' AND (c.ends_at IS NULL OR c.ends_at > ?)`;
+
+async function openCampaigns(env, user, url) {
+  const t = T[user.lang === 'sw' ? 'sw' : 'en'];
+  const rows = (await env.DB.prepare(
+    `SELECT c.id, c.name, c.product, c.brief, c.disclosure, c.rule_type, c.rule_value, c.starts_at, c.ends_at, w.name AS brand,
+        (SELECT m.status FROM memberships m WHERE m.campaign_id=c.id AND m.creator_id=?) AS mstatus
+       ${OPEN_SQL} ORDER BY c.created_at DESC LIMIT 100`
+  ).bind(user.id, now()).all()).results;
+  const cards = rows.map((c) => {
+    const dates = [c.starts_at > now() ? `${t.starts} ${kenyaDate(c.starts_at)}` : '', c.ends_at ? `${t.ends} ${kenyaDate(c.ends_at)}` : ''].filter(Boolean).join(' · ');
+    const state = { pending: t.pendingApproval, declined: t.declined }[c.mstatus];
+    const action = !c.mstatus ? `<form method="post" action="/creator/open/${c.id}"><button aria-label="${esc(`${t.request}: ${c.name}`)}">${t.request}</button></form>`
+      : state ? `<p class="muted">${state}</p>` : `<p><a href="/creator">${t.inCampaign}</a></p>`;
+    return `<div class="card"><h3>${esc(c.name)} · ${esc(c.brand)}</h3>
+      ${c.product ? `<p>${esc(c.product)}</p>` : ''}<p>${t.commission}: <b>${c.rule_type === 'percent' ? `${c.rule_value}% ${t.ofSale}` : `${esc(kes(c.rule_value))} ${t.perSale}`}</b></p>
+      ${dates ? `<p class="hint">${dates}</p>` : ''}
+      ${c.brief ? `<details><summary>${t.brief}</summary><p style="white-space:pre-wrap">${esc(c.brief)}</p></details>` : ''}
+      ${c.disclosure ? `<p class="hint"><b>${t.disclosure}:</b> ${esc(c.disclosure)}</p>` : ''}${action}</div>`;
+  }).join('');
+  return page(user, '/creator/open', t.open, `<h1>${t.open}</h1><p class="muted">${rows.length ? t.openIntro : t.noOpen}</p><div class="grid two">${cards}</div>`, flashFrom(url));
+}
+
+async function requestJoin(env, user, id) {
+  const c = await env.DB.prepare(`SELECT c.* ${OPEN_SQL} AND c.id=?`).bind(now(), id).first();
+  if (!c) return redirect('/creator/open?err=' + encodeURIComponent(user.lang === 'sw' ? 'Kampeni hiyo haipokei maombi tena.' : 'That campaign is no longer open to requests.'));
+  return addMember(env, user, c, '/creator/open');
 }
 
 async function joinPreview(env, user, url, code) {
@@ -84,13 +115,21 @@ async function join(req, env, user) {
   const code = str(f, 'code', 12).toUpperCase();
   const c = await env.DB.prepare("SELECT * FROM campaigns WHERE join_code=? AND status='active'").bind(code).first();
   if (!c) return redirect('/creator?err=' + encodeURIComponent(user.lang === 'sw' ? 'Nambari hiyo haipo.' : 'That join code does not match an open campaign.'));
-  const exists = await env.DB.prepare('SELECT 1 FROM memberships WHERE campaign_id=? AND creator_id=?').bind(c.id, user.id).first();
-  if (!exists) {
-    await env.DB.prepare('INSERT INTO memberships (id,campaign_id,creator_id,slug,code,status,created_at) VALUES (?,?,?,?,?,?,?)')
-      .bind(rid(), c.id, user.id, rid(7), await uniqueCode(env, c.workspace_id, c.code_prefix, user.name), 'pending', now()).run();
-    await audit(env, user, 'membership.requested', { campaign: c.id });
+  return addMember(env, user, c, '/creator');
+}
+
+// Adds a pending membership for the brand to approve. A creator who already has one keeps it as it is.
+async function addMember(env, user, c, back) {
+  const added = await env.DB.prepare('INSERT INTO memberships (id,campaign_id,creator_id,slug,code,status,created_at) VALUES (?,?,?,?,?,?,?) ON CONFLICT(campaign_id,creator_id) DO NOTHING')
+    .bind(rid(), c.id, user.id, rid(7), await uniqueCode(env, c.workspace_id, c.code_prefix, user.name), 'pending', now()).run();
+  if (added.meta.changes) await audit(env, user, 'membership.requested', { campaign: c.id, via: back === '/creator' ? 'code' : 'listing' });
+  else {
+    const m = await env.DB.prepare('SELECT status FROM memberships WHERE campaign_id=? AND creator_id=?').bind(c.id, user.id).first();
+    const t = T[user.lang === 'sw' ? 'sw' : 'en'];
+    if (m?.status === 'declined') return redirect(`${back}?err=` + encodeURIComponent(t.declined));
+    if (m?.status !== 'pending') return redirect(`${back}?ok=` + encodeURIComponent(t.inCampaign));
   }
-  return redirect('/creator?ok=' + encodeURIComponent(user.lang === 'sw' ? 'Ombi limetumwa. Subiri idhini ya chapa.' : 'Request sent. The brand will approve you shortly.'));
+  return redirect(`${back}?ok=` + encodeURIComponent(user.lang === 'sw' ? 'Ombi limetumwa. Subiri idhini ya chapa.' : 'Request sent. The brand will review it.'));
 }
 
 async function performance(env, user, url) {
@@ -177,6 +216,8 @@ export async function creatorRoutes(req, env, user, url) {
   const p = url.pathname, M = req.method;
   let m;
   if (p === '/creator' && M === 'GET') return home(env, user, url);
+  if (p === '/creator/open' && M === 'GET') return openCampaigns(env, user, url);
+  if ((m = p.match(/^\/creator\/open\/(\w+)$/)) && M === 'POST') return requestJoin(env, user, m[1]);
   if (p === '/creator/join' && M === 'POST') return join(req, env, user);
   if ((m = p.match(/^\/creator\/join\/([A-Za-z0-9]+)$/)) && M === 'GET') return joinPreview(env, user, url, m[1]);
   if (p === '/creator/performance') return performance(env, user, url);
