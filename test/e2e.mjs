@@ -402,7 +402,7 @@ ok(r.text.includes('marked paid'), 'creator sees marked paid');
   ok((await post('/creator/delete/cancel')).text.includes('Deletion cancelled') && (await click()).loc.includes('ma_click='), 'cancelling makes the link count again');
 
   if (LOCAL) {
-    const db = (sql) => JSON.parse(execFileSync('npx', ['wrangler', 'd1', 'execute', 'mindaffiliate-staging', '--local', '--json', '--command', sql], { encoding: 'utf8' }))[0].results;
+    const db = (sql) => JSON.parse(execFileSync('npx', ['wrangler', 'd1', 'execute', 'mindaffiliate-staging', '--local', '--json', ...(process.env.PERSIST ? ['--persist-to', process.env.PERSIST] : []), '--command', sql], { encoding: 'utf8' }))[0].results;
     const daily = () => fetch(BASE + '/cdn-cgi/handler/scheduled');
     const uid = db(`SELECT id FROM users WHERE email='${email}'`)[0].id;
     const alive = async () => (await leaver('/creator', { follow: false })).status === 200; // a deleted account is signed out
