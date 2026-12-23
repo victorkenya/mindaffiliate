@@ -154,10 +154,10 @@ ${list([
 ${list([
     'Raise it within 14 days of the statement date, using “Dispute” on your statement or by email. Give the order reference and why you disagree.',
     'The brand replies within 10 working days with its order records.',
-    'If you still disagree, either side can ask us to review. We check the clicks, codes, orders and audit log, and share a written finding within 10 working days.',
-    'Our finding covers what the system recorded. The brand remains responsible for payment, and both sides keep their legal rights.',
+    'If you still disagree, either side can ask us what the system recorded. We share the clicks, codes, orders and audit log entries for that sale in writing within 10 working days.',
+    'We do not rule on disputes. The brand makes the final decision on whether a sale counts, and remains responsible for paying the commission it owes. Both sides keep their legal rights.',
     'Undisputed amounts must still be paid on time.',
-    gap('Only once the sale confirmation step is live: Rejected sales. A creator can dispute a rejection once, in the portal, within 14 days of it (time limit to confirm). The brand then confirms the sale or answers within 10 working days (time limit to confirm). After that, either side can ask us to review, as in step 3.'),
+    gap('Only once the sale confirmation step is live: Rejected sales. A creator can dispute a rejection once, in the portal, within 14 days of it (time limit to confirm). The brand then confirms the sale or answers within 10 working days (time limit to confirm). After that, either side can ask us for the records, as in step 3. The brand’s decision is final under step 4.'),
   ], 'ol')}
 
 <h2>8. Traffic that is not allowed</h2>
