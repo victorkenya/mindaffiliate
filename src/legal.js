@@ -183,7 +183,7 @@ ${list([
 <p>We may pause links, leave out affected clicks, and suspend accounts while we check. We will tell you why, unless that would harm an investigation, and you can ask for a review. Sales gained by breaking these rules earn no commission.</p>
 
 <h2>9. Fees</h2>
-<p>Creators never pay us. The pilot is free for brands. After it, brands pay us a flat fee for the software, not a share of sales. We will give brands at least 30 days’ notice before any fee applies.</p>
+<p>Creators never pay us. Brands pay us a flat fee upfront to use MindAffiliate, not a share of sales. A pilot is free, but these Terms apply to it in full. We will give a brand at least 30 days’ notice before its first fee or a change in fees.</p>
 
 <h2>10. Your content and ours</h2>
 <p>You keep your content and brand assets. You let us show them as needed to run your campaigns. MindAffiliate’s software and name belong to us. Keep other people’s confidential information that you see here private.</p>
