@@ -48,6 +48,10 @@ export function kenyaDate(ts) {
   return ts ? fmtDate(ts + 3 * 3600e3) : '';
 }
 
+export function kenyaTime(ts) {
+  return new Date(ts + 3 * 3600e3).toISOString().slice(0, 16).replace('T', ' ');
+}
+
 const enc = new TextEncoder();
 
 function hex(buf) {
@@ -175,6 +179,13 @@ export async function audit(env, user, action, detail) {
   await env.DB.prepare('INSERT INTO audit_log (id,user_id,workspace_id,action,detail,ts) VALUES (?,?,?,?,?,?)')
     .bind(rid(), user?.id || null, user?.workspace_id || null, action, detail ? JSON.stringify(detail) : null, now())
     .run();
+}
+
+// One row per detail, in a single query.
+export async function auditMany(env, user, action, details) {
+  if (!details.length) return;
+  await env.DB.prepare('INSERT INTO audit_log (id,user_id,workspace_id,action,detail,ts) SELECT lower(hex(randomblob(8))),?,?,?,value,? FROM json_each(?)')
+    .bind(user?.id || null, user?.workspace_id || null, action, now(), JSON.stringify(details)).run();
 }
 
 // Period helpers ("YYYY-MM")

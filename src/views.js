@@ -146,10 +146,10 @@ export function bars(series) {
 export function statusBadge(s) {
   const map = {
     active: '', approved: '', confirmed: '', marked_paid: '',
-    awaiting: 'warn', pending: 'warn', owed: 'warn', paused: 'mute', ended: 'mute', refunded: 'mute',
+    awaiting: 'warn', pending: 'warn', owed: 'warn', draft: 'warn', paused: 'mute', ended: 'mute', refunded: 'mute',
     suspended: 'bad', disputed: 'bad', rejected: 'bad',
   };
-  const label = { marked_paid: 'marked paid', awaiting: 'awaiting confirmation' }[s] || s;
+  const label = { marked_paid: 'marked paid', awaiting: 'awaiting confirmation', draft: 'not open yet' }[s] || s;
   return `<span class="badge ${map[s] ?? 'mute'}">${esc(label)}</span>`;
 }
 
@@ -176,10 +176,16 @@ export const T = {
     noOpen: 'No campaigns are open to all creators right now. If a brand gave you a join code, enter it under My campaigns.',
     declined: 'The brand did not accept your request.', inCampaign: 'You are already in this campaign. See My campaigns.',
     awaiting: 'Awaiting confirmation', unlocked: 'Confirmed, not yet on a statement', onStatements: 'on statements',
-    salesReview: 'Sales awaiting confirmation or rejected',
+    salesReview: 'Sales waiting, rejected or refunded',
     salesNote: 'Brands check WhatsApp, M-Pesa and uploaded sales before you earn on them. If a brand does not answer in time, the sale is confirmed automatically. The brand has the final say on each sale.',
-    noReview: 'No sales are waiting or rejected.', autoBy: 'Confirmed automatically after', reason: 'Reason',
-    whyWrong: 'Why is this rejection wrong?', disputed: 'You disputed this. Waiting for the brand.', brandReply: 'The brand checked again and kept the rejection. This is final',
+    byCode: 'Your code was used', byClick: 'Your link was tapped', wasAuto: 'Confirmed automatically: the brand did not answer in time.',
+    answerBy: 'It should answer by', questionBy: 'You can question this once, until', allSales: 'Every sale matched to you',
+    allSalesNote: 'The last 100, with what matched each one: your code, or a tap on your link (Kenyan time).', noSales: 'No sales yet.',
+    turnedDown: 'Sales turned down that you can still question', seeWhy: 'See why', rules: 'How sales are credited', record: 'Brand’s record',
+    codesOnly: 'This brand sells on WhatsApp, by phone or in a shop, so buyers must give your code.',
+    brandPaused: 'Mindful Marketing has paused this brand. Clicks on your link do not count for now, so hold your posts. Sales you already brought can still be confirmed.',
+    noReview: 'No sales are waiting, rejected or refunded.', autoBy: 'Confirmed automatically after', reason: 'Reason',
+    whyWrong: 'Why is this decision wrong?', disputed: 'You questioned this. Waiting for the brand.', brandReply: 'The brand checked again and kept its decision. This is final',
   },
   sw: {
     campaigns: 'Kampeni zangu', performance: 'Matokeo', earnings: 'Mapato unayodai', profile: 'Wasifu',
@@ -196,9 +202,16 @@ export const T = {
     noOpen: 'Hakuna kampeni zilizo wazi kwa wabunifu wote kwa sasa. Ikiwa chapa ilikupa nambari ya kujiunga, iweke kwenye Kampeni zangu.',
     declined: 'Chapa haikukubali ombi lako.', inCampaign: 'Tayari uko kwenye kampeni hii. Tazama Kampeni zangu.',
     awaiting: 'Yanasubiri uthibitisho', unlocked: 'Imethibitishwa, bado haiko kwenye taarifa', onStatements: 'kwenye taarifa',
-    salesReview: 'Mauzo yanayosubiri uthibitisho au yaliyokataliwa',
+    salesReview: 'Mauzo yanayosubiri, yaliyokataliwa au yaliyorudishwa',
+    saleStatus: { awaiting: 'yanasubiri', confirmed: 'yamethibitishwa', rejected: 'yamekataliwa', refunded: 'yamerudishwa' },
     salesNote: 'Chapa hukagua mauzo ya WhatsApp, M-Pesa na yaliyopakiwa kabla ya kupata kamisheni. Chapa isipojibu kwa wakati, mauzo huthibitishwa yenyewe. Chapa ndiyo yenye uamuzi wa mwisho kwa kila mauzo.',
-    noReview: 'Hakuna mauzo yanayosubiri au yaliyokataliwa.', autoBy: 'Yatathibitishwa yenyewe baada ya', reason: 'Sababu',
+    byCode: 'Nambari yako ilitumika', byClick: 'Kiungo chako kilibofywa', wasAuto: 'Yalithibitishwa yenyewe: chapa haikujibu kwa wakati.',
+    answerBy: 'Inapaswa kujibu kufikia', questionBy: 'Unaweza kupinga uamuzi huu mara moja, hadi', allSales: 'Mauzo yote yaliyohusishwa nawe',
+    allSalesNote: 'Mauzo 100 ya mwisho, pamoja na kilichoyahusisha nawe: nambari yako au mbofyo wa kiungo chako (saa za Kenya).', noSales: 'Bado hakuna mauzo.',
+    turnedDown: 'Mauzo yaliyokataliwa ambayo bado unaweza kupinga', seeWhy: 'Tazama sababu', rules: 'Jinsi mauzo yanavyohesabiwa', record: 'Rekodi ya chapa',
+    codesOnly: 'Chapa hii huuza kwa WhatsApp, simu au dukani, kwa hivyo ni lazima wanunuzi watoe nambari yako.',
+    brandPaused: 'Mindful Marketing imesimamisha chapa hii kwa muda. Mibofyo ya kiungo chako haihesabiwi kwa sasa, kwa hivyo subiri kabla ya kuchapisha. Mauzo uliyokwisha kuleta bado yanaweza kuthibitishwa.',
+    noReview: 'Hakuna mauzo yanayosubiri, yaliyokataliwa au yaliyorudishwa.', autoBy: 'Yatathibitishwa yenyewe baada ya', reason: 'Sababu',
     whyWrong: 'Kwa nini kukataliwa huku si sahihi?', disputed: 'Umepinga uamuzi huu. Subiri jibu la chapa.', brandReply: 'Chapa imekagua tena na haikubadilisha uamuzi. Huu ni uamuzi wa mwisho',
   },
 };

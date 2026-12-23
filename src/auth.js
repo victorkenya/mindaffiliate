@@ -12,7 +12,7 @@ export async function currentUser(req, env) {
   const sid = parseCookies(req)[COOKIE];
   if (!sid) return null;
   const row = await env.DB.prepare(
-    `SELECT u.*, w.name AS workspace_name, w.status AS workspace_status, w.plan AS workspace_plan
+    `SELECT u.*, w.name AS workspace_name, w.status AS workspace_status, w.pause_reason, w.plan AS workspace_plan
        FROM sessions s JOIN users u ON u.id = s.user_id
        LEFT JOIN workspaces w ON w.id = u.workspace_id
       WHERE s.id = ? AND s.expires_at > ?`
