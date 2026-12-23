@@ -120,10 +120,15 @@ CREATE TABLE IF NOT EXISTS orders (
   code TEXT,
   click_id TEXT,
   value REAL NOT NULL DEFAULT 0,
-  status TEXT NOT NULL DEFAULT 'confirmed',    -- confirmed | refunded
+  status TEXT NOT NULL DEFAULT 'confirmed',    -- awaiting | confirmed | rejected | refunded (only confirmed sales earn)
   source TEXT NOT NULL,                        -- webhook | csv | manual | pixel
   ordered_at INTEGER NOT NULL,
   created_at INTEGER NOT NULL,
+  decided_at INTEGER,                          -- when an awaiting sale was confirmed or rejected
+  decided_by TEXT,                             -- brand user id, 'auto' (time limit) or 'webhook'
+  reject_reason TEXT,
+  dispute_note TEXT,                           -- the creator's answer to a rejection
+  dispute_reply TEXT,                          -- the brand's reason for keeping the rejection
   UNIQUE(workspace_id, order_ref)
 );
 

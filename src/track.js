@@ -1,5 +1,6 @@
 // Tracking: short links, click logging, intent events, site snippet, order intake, attribution.
 import { rid, now, sha256, hmacHex, safeEqual, json, html, esc, audit } from './lib.js';
+import { confirmSale } from './confirm.js';
 
 export const PLATFORMS = ['tiktok', 'instagram', 'x', 'whatsapp', 'youtube', 'facebook', 'qr', 'sms', 'other'];
 
@@ -176,7 +177,8 @@ export const REASONS = {
   outside_attribution_window: "the creator's click is outside the attribution window",
 };
 
-// Ingest one order. Returns {status, attributed, method?, reason?}
+// Ingest one order. Returns {status, attributed, awaiting?, method?, reason?}
+// A creator's sale waits for the brand to confirm it, unless the brand's own system sent it as already paid.
 export async function ingestOrder(env, workspaceId, o, source, actor) {
   const ref = String(o.order_ref || '').trim().slice(0, 120);
   if (!ref) return { status: 'error', error: 'order_ref is required' };
@@ -184,11 +186,20 @@ export async function ingestOrder(env, workspaceId, o, source, actor) {
   const code = o.code ? String(o.code).trim().slice(0, 40) : null;
   const clickId = o.click_id ? String(o.click_id).trim().slice(0, 40) : null;
   const when = orderTime(o.ordered_at);
-  const status = o.status === 'refunded' ? 'refunded' : 'confirmed';
+  const sent = String(o.status || '').trim().toLowerCase();
+  const paid = source === 'webhook' && (sent === 'paid' || sent === 'confirmed');
 
   const existing = await env.DB.prepare('SELECT * FROM orders WHERE workspace_id=? AND order_ref=?').bind(workspaceId, ref).first();
   if (existing) {
-    if (status === 'refunded' && existing.status !== 'refunded') {
+    if (sent === 'refunded' && existing.status === 'awaiting') {
+      // Never confirmed, so there is nothing to reverse. Kept as a rejection the creator can see and dispute.
+      await env.DB.prepare("UPDATE orders SET status='rejected', reject_reason='Refunded or cancelled', decided_at=?, decided_by=? WHERE id=? AND status='awaiting'")
+        .bind(now(), actor?.id || source, existing.id).run();
+      await audit(env, actor, 'order.rejected', { order_ref: ref, reason: 'Refunded or cancelled' });
+      return { status: 'refunded', attributed: false };
+    }
+    if (paid && existing.status === 'awaiting' && await confirmSale(env, actor, existing.id, ['awaiting'])) return { status: 'confirmed', attributed: true };
+    if (sent === 'refunded' && existing.status === 'confirmed') {
       await env.DB.prepare("UPDATE orders SET status='refunded' WHERE id=?").bind(existing.id).run();
       const att = await env.DB.prepare('SELECT * FROM attributions WHERE order_id=?').bind(existing.id).first();
       if (att && !att.statement_id) {
@@ -211,22 +222,25 @@ export async function ingestOrder(env, workspaceId, o, source, actor) {
     if (r.match) { match = r.match; method = 'click'; } else reason = reason || r.reason;
   }
 
+  const earns = match && sent !== 'refunded';
+  const status = sent === 'refunded' ? 'refunded' : earns && !paid ? 'awaiting' : 'confirmed';
   const oid = rid();
   const stmts = [
     env.DB.prepare('INSERT INTO orders (id,workspace_id,campaign_id,order_ref,code,click_id,value,status,source,ordered_at,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)')
       .bind(oid, workspaceId, match?.id || null, ref, code, clickId, value, status, source, when.at, now()),
   ];
-  if (match && status === 'confirmed') {
+  if (earns) {
     stmts.push(env.DB.prepare('INSERT INTO attributions (order_id,membership_id,campaign_id,creator_id,method,commission) VALUES (?,?,?,?,?,?)')
       .bind(oid, match.mid, match.id, match.creator_id, method, commissionFor(match, value)));
   }
   await env.DB.batch(stmts);
-  return { status: 'created', attributed: !!(match && status === 'confirmed'), method, reason: match ? undefined : reason };
+  return { status: 'created', attributed: !!earns, awaiting: status === 'awaiting' || undefined, method, reason: match ? undefined : reason };
 }
 
 // Signed webhook: POST /api/v1/orders
 // Headers: X-MA-Workspace: <workspace id>, X-MA-Signature: hex(HMAC-SHA256(webhook_secret, raw body))
-// Body: {"order_ref":"1001","value":4999,"code":"ANNA-7KQ2","click_id":"...","ordered_at":"2026-12-01T10:00:00Z","status":"confirmed"}
+// Body: {"order_ref":"1001","value":4999,"code":"ANNA-7KQ2","click_id":"...","ordered_at":"2026-12-01T10:00:00Z","status":"paid"}
+// status "paid" confirms the sale at once, or later for an order sent before. Without it the brand confirms the sale.
 //   or {"orders":[...]} for up to 100 orders.
 export async function webhook(req, env) {
   if (req.method !== 'POST') return json({ error: 'POST only' }, 405);

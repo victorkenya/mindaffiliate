@@ -36,7 +36,7 @@ The hero photo is AI-generated: never caption it, name the person or place it ne
 | Turnstile widget | `MindAffiliate` (production sign-up and login forms) |
 | KV namespace | `mindaffiliate-files` · f7a1f96356344b9fbdc3e33e51648e70 (hero images under `img/`, deploy artefacts, flagship backups) |
 | Upload Worker | `mindaffiliate-uploader` (workers.dev **disabled**; token-protected PUT into the KV namespace, used to move build files to Cloudflare. Re-enable its workers.dev URL and rotate `UPLOAD_TOKEN` before using it again) |
-| Cron | daily 03:17 UTC (`src/cleanup.js`): deletes expired sessions, password reset records older than 2 days, clicks and intent taps older than 13 months, and audit log entries older than 24 months |
+| Cron | daily 03:17 UTC: confirms sales left unanswered for 14 days (`src/confirm.js`), then clears old data (`src/cleanup.js`): expired sessions, password reset records older than 2 days, clicks and intent taps older than 13 months, and audit log entries older than 24 months |
 
 Worker settings: vars `ENV_NAME`, `GO_BASE`, `ADMIN_EMAILS`, `TURNSTILE_SITEKEY`; secrets `IP_SALT`, `ADMIN_SETUP_TOKEN`, `TURNSTILE_SECRET`, `RESEND_API_KEY`.
 
@@ -45,6 +45,7 @@ Worker settings: vars `ENV_NAME`, `GO_BASE`, `ADMIN_EMAILS`, `TURNSTILE_SITEKEY`
 - **Brand portal**: campaigns (percent or flat KES commission, attribution window, dates, brief, disclosure, leaderboard toggle), creator join link and approval, optional listing for all creators (off by default), per-creator link and discount code, attribution dashboard (clicks, intent taps, sales, commission, by creator, by platform, per day), sales intake (CSV upload, single sale / M-Pesa reference, signed webhook), refunds, monthly statements with locked order lists, "mark paid", team seats (owner, marketer, finance), tracking setup page.
 - **Creator portal** (mobile-first, English / Kiswahili): join by code or link, or ask to join a listed campaign (`/creator/open`), links per platform, discount code, QR code, brief, performance by platform and campaign, leaderboards, earnings owed, statements, disputes, profile.
 - **Admin console**: approve / suspend workspaces and set plans, creator list, fraud review (bot and duplicate-click patterns, code leakage), audit log.
+- **Sale confirmation** (`src/confirm.js`): a sale matched to a creator waits as "awaiting confirmation" and only earns once confirmed. Orders the brand's system sends to the webhook with `"status":"paid"` (or `confirmed`) are confirmed at once, or later if the same order was sent before without it. CSV and single sales always wait, whatever their status column says. The brand confirms, or rejects with a reason; after 14 days from the day the sale was recorded it can no longer be rejected and the daily run confirms it. The creator sees both amounts and can dispute a rejection once; the brand then confirms the sale or keeps the rejection with an answer, and that decision is final. Staff see disputed rejections under Fraud review but cannot overrule them. A refund of a waiting sale becomes a rejection, so it stays visible and disputable. Sales with no creator have nothing to confirm.
 - **Tracking**: short links on go. (302 with `ma_click`, `ma_code` and UTMs), bot and duplicate-click flags, site snippet `/t.js` (stores the click for the campaign's attribution window, passed as `ma_days`, auto-tracks WhatsApp and call taps, fills hidden `ma_click` / `ma_code` form fields), intent endpoint `/e`, webhook `/api/v1/orders` (HMAC-SHA256 signed).
 - **Repeat clicks**: the same browser on the same connection opening the same link again within 30 minutes. Bots and link previews are flagged separately and never make a real click a repeat. Devices sharing a connection count separately when their browsers identify themselves differently; two identical phones on one Wi-Fi still count once.
 - **Attribution**: discount code first, then click ID. A code sale must be dated inside the campaign dates, and if the order also carries that creator's click, the click must be inside the attribution window. A click sale needs a click inside the campaign dates and an order inside the window, so an order after the end date still counts if its click came before it. Dates without a time zone are read as Kenyan time, and `DD/MM/YYYY` as day first. Orders ruled out are saved without commission, and the webhook returns a `reason`. Pending or suspended workspaces' links still redirect but are not counted.
@@ -89,6 +90,16 @@ Against staging: `NODE_USE_ENV_PROXY=1 ADMIN_SETUP_TOKEN=<staging token> node te
 
 ```sql
 ALTER TABLE campaigns ADD COLUMN listed INTEGER NOT NULL DEFAULT 0;
+```
+
+**Before the first release with sale confirmation**, add its columns too, once. The older code ignores them; the new code cannot save decisions or show the Sales page without them.
+
+```sql
+ALTER TABLE orders ADD COLUMN decided_at INTEGER;
+ALTER TABLE orders ADD COLUMN decided_by TEXT;
+ALTER TABLE orders ADD COLUMN reject_reason TEXT;
+ALTER TABLE orders ADD COLUMN dispute_note TEXT;
+ALTER TABLE orders ADD COLUMN dispute_reply TEXT;
 ```
 
 With a Cloudflare API token (Workers Scripts Edit, D1 Edit) and the real `database_id` values in `wrangler.jsonc`:
