@@ -83,6 +83,7 @@ const CSS = `
   .sample tr>:first-child{padding-left:0}
   .sample tr>:last-child{padding-right:0}
 }
+@media (max-width:389px){.sample table{font-size:13px}}
 @media (max-width:359px){.sample-cue{display:block;margin:0 0 4px;font-size:12px;color:var(--muted)}}
 `;
 
