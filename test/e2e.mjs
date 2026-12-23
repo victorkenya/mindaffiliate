@@ -245,6 +245,54 @@ ok(r.text.includes('(0 attributed') && r.text.includes('1 had a creator'), 'CSV 
   clock += 2 * 86400e3; const z = visit(''); ok(z.input === '' && z.click === null, 'snippet forgets code and click after the window');
 }
 
+// Open campaigns: a brand lists one, creators ask to join without a code
+{
+  const name = 'Listed ' + tag;
+  const c = await brand('/brand/campaigns', { method: 'POST', form: { name, product: 'Kettles', landing_url: 'https://example.com/l', rule_type: 'flat', rule_value: '250', code_prefix: 'LST', brief: 'Show the kettle', starts_at: day(1), ends_at: day(5) } });
+  const id = c.text.match(/action="\/brand\/campaigns\/(\w+)\/status"/)[1];
+  const list = (on, who = brand) => who(`/brand/campaigns/${id}/listed`, { method: 'POST', form: { listed: on ? '1' : '0' } });
+  const ask = (who, cid = id) => who(`/creator/open/${cid}`, { method: 'POST', form: {} });
+  const seen = async (who) => (await who('/creator/open')).text.split('<div class="card">').find((t) => t.includes(name));
+  ok(c.text.includes('not listed') && c.text.includes(`${day(1)} → ${day(5)}`), 'new campaign is not listed, and shows the dates the brand typed');
+  ok(!(await seen(creator)) && (await ask(creator)).text.includes('no longer open'), 'unlisted campaign is hidden and refuses requests');
+
+  const other = client();
+  await other('/brand/signup', { method: 'POST', form: { workspace: 'Other ' + tag, kind: 'brand', name: 'Otis', email: `delivered+other${tag}@resend.dev`, password: 'supersecret123', accept: 'yes' } });
+  await list(true, other);
+  ok(!(await seen(creator)), 'another brand cannot list it');
+  const own = await other('/brand/campaigns', { method: 'POST', form: { name: 'Pending ' + tag, landing_url: 'https://example.com/p', rule_type: 'percent', rule_value: '5', listed: '1' } });
+  ok(own.text.includes('once Mindful Marketing approves') && !(await creator('/creator/open')).text.includes('Pending ' + tag), 'campaign of a brand waiting for approval stays hidden');
+
+  ok((await list(true)).text.includes('Campaign listed'), 'brand lists the campaign');
+  let card = await seen(creator);
+  ok(['Kettles', 'KES 250', 'Show the kettle', day(1), day(5), 'Request to join'].every((x) => card.includes(x)) && !card.includes('example.com'), 'creator sees the offer and its dates');
+  ok((await seen(creator2)).includes('Omba kujiunga'), 'open campaigns in Swahili');
+  ok((await anon('/creator/open', { follow: false })).loc === '/creator/login', 'open campaigns need a creator sign-in');
+
+  const twice = await Promise.all([ask(creator), ask(creator)]);
+  ok(twice.every((x) => x.status === 200 && x.text.includes('Request sent')) && !(await seen(creator)).includes('<button'), 'request sent once, even when tapped twice');
+  await ask(creator2);
+  let v = await brand(`/brand/campaigns/${id}`);
+  const mid = (n) => v.text.split('<tr>').find((t) => t.includes(n))?.match(/members\/(\w+)"/)?.[1];
+  const [annaId, barakaId] = [mid('Anna Wanjiku'), mid('Baraka Otieno')];
+  ok(v.text.includes('Creators (2)') && !!annaId && !!barakaId, 'both requests wait for the brand');
+  const set = (m, status) => brand(`/brand/campaigns/${id}/members/${m}`, { method: 'POST', form: { status } });
+  await set(annaId, 'approved'); await set(barakaId, 'removed');
+  ok((await creator('/creator')).text.includes('LST-ANNA-') && (await seen(creator)).includes('already in this campaign'), 'approved creator gets a link and code');
+  ok((await seen(creator2)).includes('haikukubali') && (await ask(creator2)).text.includes('flash err'), 'declined creator sees the answer and cannot ask again');
+  ok((await creator2('/creator')).text.includes('haikukubali') && !(await creator2('/creator')).text.includes('LST-BARAKA'), 'declined creator gets no code');
+  await set(barakaId, 'approved');
+  ok((await creator2('/creator')).text.includes('LST-BARAKA-'), 'brand can still approve a declined creator');
+
+  await brand(`/brand/campaigns/${id}/status`, { method: 'POST', form: { status: 'paused' } });
+  ok(!(await seen(creator)), 'paused campaign is hidden');
+  await brand(`/brand/campaigns/${id}/status`, { method: 'POST', form: { status: 'active' } });
+  await list(false);
+  ok(!(await seen(creator)) && (await creator('/creator')).text.includes('LST-ANNA-'), 'no longer listed: hidden, but its creators keep their links');
+  const past = await brand('/brand/campaigns', { method: 'POST', form: { name: 'Past ' + tag, landing_url: 'https://example.com/o', rule_type: 'flat', rule_value: '1', starts_at: day(-5), ends_at: day(-1), listed: '1' } });
+  ok(past.text.includes('campaign has ended') && !(await creator('/creator/open')).text.includes('Past ' + tag), 'ended campaign is hidden');
+}
+
 // Dashboard numbers: commission 10% of 70,000 = 7,000. Valid clicks: tiktok from two devices, instagram, two rule tests = 5, plus one more:
 // locally the click from another IP; on staging the repeat click, only if it left through a different IP than the first.
 r = await brand('/brand');

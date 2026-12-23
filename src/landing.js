@@ -140,7 +140,7 @@ ${sampleCard()}
       <p class="price"><b>Free</b><br>for creators</p>
       <ul><li>Your links, discount codes and QR codes in one place</li><li>See clicks and sales on each platform</li><li>See what each brand owes you, and dispute it if it's wrong</li><li>English na Kiswahili</li></ul>
       <a class="btn ghost" href="/creator/signup" style="align-self:flex-start">Join free as a creator</a>
-      <p class="hint">Got a join code from a brand? Sign up, then enter it.</p></div>
+      <p class="hint">Got a join code from a brand? Sign up, then enter it. No code? Ask to join open campaigns.</p></div>
   </div>
 </section>
 
@@ -160,7 +160,7 @@ ${sampleCard()}
   <details><summary>What happens when a sale closes on WhatsApp?</summary><p>Every creator has their own discount code. Ask buyers for the code before they pay, and record the order with the M-Pesa reference. The sale is credited to that creator even if there was no tracked click.</p></details>
   <details><summary>How do sales get into MindAffiliate?</summary><p>Upload a CSV of orders, add single sales by hand, or send them automatically from your shop through our signed webhook. Shopify and WooCommerce plugins are on the roadmap.</p></details>
   <details><summary>What does the pilot include?</summary><p>Full use of the brand portal for 3 months, free, with no card needed. Mindful Marketing helps you set up your first campaign. After the pilot, plans start from KES 7,500 per month (excl. VAT).</p></details>
-  <details><summary>Is it free for creators?</summary><p>Yes. Creators sign up free, join campaigns with a brand's join code and see what they are owed.</p></details>
+  <details><summary>Is it free for creators?</summary><p>Yes. Creators sign up free, join campaigns with a brand's join code or ask to join open ones, and see what they are owed.</p></details>
 </section>
 
 <section class="band" aria-label="Get started"><div class="in">
