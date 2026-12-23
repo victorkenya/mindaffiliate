@@ -55,6 +55,7 @@ Worker settings: vars `ENV_NAME`, `GO_BASE`, `ADMIN_EMAILS`, `TURNSTILE_SITEKEY`
 - `src/legal.js` holds `/privacy`, `/terms` and the sign-up acceptance box. Each sign-up stores the version, date and (creators) the 18+ confirmation in `legal_acceptances`.
 - **Draft guard:** while the text has any `gap()`, staging shows it with the gaps highlighted, and production hides the pages, footer links and box. Filling the last gap publishes them on the next production release, so that release needs Victor's approval of the final text.
 - Run `schema.sql` on the production database before the release that publishes them: it adds `legal_acceptances`, and sign-up fails without it. The file is safe to re-run.
+- `ODPC_NO` in `src/legal.js` is empty until Mindful Marketing registers with the ODPC. Fill it in then; while it is empty the policy does not mention a number.
 - The retention periods in the policy and in `src/cleanup.js` must match. If you add a table that holds user ids or contact details, add it to the staff account deletion procedure too.
 
 ## Emails to brands about creators

@@ -14,7 +14,8 @@ const EFFECTIVE = gap('effective date');
 const COMPANY = gap('exact registered company name');
 const COMPANY_NO = gap('company registration number');
 const ADDRESS = gap('physical or postal address');
-const ODPC_NO = gap('ODPC registration number, or exemption');
+// Fill in once registered with the Office of the Data Protection Commissioner. Left empty, the policy says nothing about it.
+const ODPC_NO = '';
 
 const CONTACT = '<a href="mailto:info@mindfulmarketing.co.ke">info@mindfulmarketing.co.ke</a>';
 const PHONE = '+254 720 430 434';
@@ -25,7 +26,7 @@ const grid = (head, rows) => `<div class="tw"><table><thead><tr>${head.map((h) =
 
 const PRIVACY = `
 <h2>1. Who we are</h2>
-<p>MindAffiliate is run by ${COMPANY}, ${COMPANY_NO}, ${ADDRESS}, Nairobi, Kenya (“we”). Contact us about your data at ${CONTACT} or ${PHONE}. Our ODPC registration number is ${ODPC_NO}.</p>
+<p>MindAffiliate is run by ${COMPANY}, ${COMPANY_NO}, ${ADDRESS}, Nairobi, Kenya (“we”). Contact us about your data at ${CONTACT} or ${PHONE}.${ODPC_NO && ` Our ODPC registration number is ${ODPC_NO}.`}</p>
 <p>We decide how account data is used, so we are the data controller for it. When we record clicks and sales for a brand’s campaign, we act for that brand as its data processor. The brand is responsible for its own shop and customers.</p>
 
 <h2>2. What we collect</h2>
@@ -48,7 +49,7 @@ ${grid(['Purpose', 'Legal basis (Data Protection Act, section 30)'], [
     ['Keep records and answer lawful requests', 'Legal obligation'],
     ['Send you marketing', 'Only with your separate consent, which you can withdraw at any time'],
   ])}
-<p>Commission is calculated by fixed rules: discount code first, then click. You can ask a person to review any result (see the <a href="/terms">Terms</a>, section 7).</p>
+<p>Commission is calculated automatically by fixed rules: discount code first, then click. A sale the brand does not answer within 14 days is confirmed automatically. These steps decide what you earn, so you can question any result, give your view, and have a person look at it (see the <a href="/terms">Terms</a>, section 7).</p>
 
 <h2>4. Who sees it</h2>
 ${list([
@@ -62,7 +63,7 @@ ${list([
 <p>We do not sell personal data.</p>
 
 <h2>5. Storage outside Kenya</h2>
-<p>Cloudflare and Resend may process data on servers outside Kenya. We rely on ${gap('the transfer being necessary for our contract with you, and safeguards in our agreements with them, under section 48 of the Act: counsel to confirm')}.</p>
+<p>Cloudflare and Resend process data on servers outside Kenya, including in the United States. We send them only what the service needs. Section 48 of the Act allows this because it is necessary for our contract with you, and because our data processing agreements with them require them to protect the data ${gap('check that Cloudflare’s agreement is accepted on our account')}. Email us to ask about these safeguards.</p>
 
 <h2>6. Cookies and site storage</h2>
 ${list([
@@ -70,21 +71,23 @@ ${list([
     '<b>ma_click</b> and <b>ma_code</b> are saved on a brand’s own site after you tap a creator’s link. They last for that campaign’s tracking period, from 1 to 90 days, and tell the brand which creator to credit. The brand must explain this in its own privacy notice.',
     'Cloudflare’s bot check may use its own technical storage.',
   ])}
+<p>We do not use advertising cookies. You can delete or block cookies in your browser, but you cannot stay signed in without <b>ma_sess</b>.</p>
 
 <h2>7. How long we keep it</h2>
 ${grid(['Data', 'Kept for'], [
-    ['Account and profile', 'While the account is open, then 90 days'],
+    ['Account and profile', 'While the account is open, then 90 days. ' + gap('Only once creators can delete their own account: If a creator asks us to delete it, 30 days (to confirm) after they ask, or later if something is still open')],
     ['Clicks and button taps', '13 months, then deleted or made anonymous'],
-    ['Orders, commissions, statements', '7 years after the statement, for accounting and disputes'],
+    ['Orders, commissions, statements', '7 years after the statement, for tax, accounting and legal claims'],
     ['Audit log', '24 months'],
     ['Sign-in sessions', 'Up to 14 days'],
   ])}
+<p>${gap('Only once creators can delete their own account: Creators can ask for deletion in the portal. We show the deletion date first, and you can cancel until then. We wait longer only while a sale, dispute or payment is still open, or for 14 days after a payment so you can check it arrived, and tell you which. Optional profile details go on the date shown whatever is open. During that time we use your data only to settle it. You can email us if you do not want to wait. After deletion we remove your name, contact details and profile. Sales and commission records stay for the periods above, without those details, except that an old discount code can include a first name.')}</p>
 
 <h2>8. How we protect it</h2>
 <p>Connections are encrypted. Passwords are hashed, and so are the IP addresses and browser details behind clicks. Each brand sees only its own workspace, and access depends on role. Sales sent automatically must carry a valid signature. Important actions are logged. If a breach creates a real risk of harm, we will tell the Data Commissioner within 72 hours of becoming aware of it, and tell affected people as soon as reasonably possible.</p>
 
 <h2>9. Your rights</h2>
-<p>You can ask to know how your data is used, see it, correct it, object to its use, have false or misleading data deleted, or receive a copy to move elsewhere. You can also ask for erasure where the law allows. It is free to object. Email ${CONTACT}; we may need to confirm it is you.</p>
+<p>You can ask to know how your data is used, see it, correct it, object to or restrict its use, have false or misleading data deleted, or receive a copy to move elsewhere. You can ask for erasure where the law allows, withdraw any consent at any time, and object to a decision made only by automated means. Requests are free, except that we may charge the reasonable cost of a copy to move elsewhere. If we refuse a request, we will tell you why in writing. Email ${CONTACT}; we may need to confirm it is you.</p>
 ${grid(['Request', 'We respond within'], [
     ['Access', '7 days'],
     ['Correction, objection, restriction, erasure', '14 days'],
@@ -127,8 +130,9 @@ ${list([
     'tell your site visitors about the tracking code, and get consent where the law requires it;',
     'use creators’ details only for your campaigns, and not send us shoppers’ names, phone numbers or card details;',
     'keep your webhook signing secret private and replace it if it leaks.',
+    gap('Only once the attribution safeguards are live: accept the campaign rules and pass a test order before a campaign opens, send your final sales results, and give a reason for every refund.'),
   ])}
-<p>We review new workspaces and may decline or suspend them.</p>
+<p>We review new workspaces and may decline or suspend them. We may also pause the campaigns of a brand that does not follow these Terms, including the crediting rules in section 6.</p>
 
 <h2>5. Creators</h2>
 <p>You agree to:</p>
@@ -155,7 +159,7 @@ ${list([
     'Raise it within 14 days of the statement date, using “Dispute” on your statement or by email. Give the order reference and why you disagree.',
     'The brand replies within 10 working days with its order records.',
     'If you still disagree, either side can ask us what the system recorded. We share the clicks, codes, orders and audit log entries for that sale in writing within 10 working days.',
-    'We do not rule on disputes. The brand makes the final decision on whether a sale counts, and remains responsible for paying the commission it owes. Both sides keep their legal rights.',
+    'We do not rule on disputes. The brand makes the final decision on whether a sale counts. It must decide in good faith, from its own order records and the crediting rules in section 6, and it remains responsible for paying the commission it owes. Both sides keep their legal rights.',
     'Undisputed amounts must still be paid on time.',
     '<b>Rejected sales.</b> A creator can dispute a rejection once, in the portal, within 14 days of it. The brand then confirms the sale or answers within 10 working days. After that, either side can ask us for the records, as in step 3. The brand’s decision is final under step 4.',
   ], 'ol')}
@@ -171,25 +175,44 @@ ${list([
     'hide where traffic comes from, or tamper with click IDs, codes or webhooks;',
     'promote through content that is illegal, hateful, sexual or aimed at children.',
   ])}
-<p>We may pause links, leave out affected clicks, and suspend accounts while we check. We will tell you why, unless that would harm an investigation, and you can ask for a review.</p>
+<p>We may pause links, leave out affected clicks, and suspend accounts while we check. We will tell you why, unless that would harm an investigation, and you can ask for a review. Sales gained by breaking these rules earn no commission.</p>
 
 <h2>9. Fees</h2>
 <p>Creators never pay. The pilot is free for brands. We will give brands at least ${gap('30 days’, to confirm')} notice before any fee applies.</p>
 
 <h2>10. Your content and ours</h2>
-<p>You keep your content and brand assets. You let us show them as needed to run your campaigns. MindAffiliate’s software and name belong to us.</p>
+<p>You keep your content and brand assets. You let us show them as needed to run your campaigns. MindAffiliate’s software and name belong to us. Keep other people’s confidential information that you see here private.</p>
 
 <h2>11. Data protection</h2>
-<p>Our <a href="/privacy">Privacy Policy</a> explains how we use personal data. For click and sales data in a brand’s campaign, the brand is the controller and we are its processor. We act on the brand’s instructions, keep the data secure and confidential, help with people’s requests, tell the brand about breaches without delay, and delete or return the data when the service ends, unless the law requires us to keep it. ${gap('counsel to confirm whether a separate data processing agreement is needed')}</p>
+<p>Our <a href="/privacy">Privacy Policy</a> explains how we use personal data. For click and sales data in a brand’s campaign, the brand is the controller and we are its processor. This section is the written contract that section 42 of the Data Protection Act requires between them.</p>
+${grid(['About the processing', 'Details'], [
+    ['Subject and purpose', 'Recording clicks and sales, crediting creators, calculating commission and spotting fraud'],
+    ['How long', 'While the brand uses MindAffiliate, then the periods in the Privacy Policy'],
+    ['Data', 'Click IDs, time, platform, device type, country, scrambled codes from IP address and browser details, button taps, and order reference, amount, date, code and status'],
+    ['People', 'Creators, people who tap their links, and the brand’s shoppers'],
+  ])}
+<p>We will:</p>
+${list([
+    'use this data only on the brand’s instructions, which are these Terms and its campaign settings;',
+    'make sure everyone who handles it for us is bound to keep it confidential;',
+    'protect it as described in section 8 of the Privacy Policy;',
+    'use only the providers named in the Privacy Policy, under written contracts with the same duties, and stay responsible for them. We give brands 14 days’ notice of a new provider, and a brand may object;',
+    'tell the brand about a data breach without delay, and within 48 hours of becoming aware of it where practicable;',
+    'help the brand answer people’s requests and meet its duties under the Act;',
+    'give the brand the information it needs to check that we comply, and allow an audit once a year on 30 days’ notice, at the brand’s cost;',
+    'delete or return the data when the service ends, as the brand chooses, unless the law requires us to keep it.',
+  ])}
+<p>The brand must have a lawful basis for the data it sends us, and must give its shoppers and site visitors their own privacy notice. For creators’ contact details it receives through MindAffiliate, the brand is a separate controller and must follow the Act.</p>
 
 <h2>12. Ending an account</h2>
-<p>You can close your account at any time by emailing us. We can suspend or close an account that breaks these Terms, or end the service with ${gap('30 days’, to confirm')} notice. Commission already earned stays due from the brand. Records are kept as set out in the Privacy Policy.</p>
+<p>You can close your account at any time by emailing us. ${gap('Only once creators can delete their own account: Creators can also ask for deletion in the portal. It takes effect 30 days (to confirm) after the request. From the request, your links stop earning. Sales dated before it still count. Deletion waits while a sale, dispute or payment is open.')} We can suspend or close an account that breaks these Terms, or end the service with ${gap('30 days’, to confirm')} notice. Commission already earned stays due from the brand. Records are kept as set out in the Privacy Policy.</p>
 
 <h2>13. Our responsibility</h2>
-<p>We work to keep the service accurate and available, but it may have errors or downtime. As far as the law allows, we are not liable for unpaid commission, lost sales or indirect loss. Our total liability is limited to ${gap('the fees you paid us in the last 12 months, or a KES amount, whichever is higher: counsel to settle')}. Nothing here limits liability that the law does not let us limit, including rights under consumer protection law.</p>
+<p>We work to keep the service accurate and available, but it may have errors or downtime. As far as the law allows, we are not liable for unpaid commission, lost sales or indirect loss. Our total liability is limited to ${gap('the fees you paid us in the last 12 months, or a KES amount, whichever is higher: counsel to settle')}. If someone claims against us because you broke these Terms or the law, you will cover our reasonable costs. Neither side is responsible for delays caused by events outside its reasonable control. Nothing here limits liability that the law does not let us limit, including rights under consumer protection law.</p>
 
 <h2>14. Changes, law and contact</h2>
-<p>We will give at least 14 days’ notice of changes that affect you materially. Kenyan law applies. We will first try to settle disputes by discussion, then ${gap('mediation in Nairobi: counsel to settle')}, then the Kenyan courts.</p>
+<p>We will give at least 14 days’ notice of changes that affect you materially. Kenyan law applies. We will first try to settle disputes by discussion, then mediation in Nairobi, then the Kenyan courts. This does not stop you complaining to the Data Commissioner or asking a court for urgent help.</p>
+<p>These Terms, the Privacy Policy and each campaign’s rules are the whole agreement between us. If they conflict on crediting or payment, these Terms come first. If one part is not valid, the rest still applies. You may not transfer your account without our agreement. We may transfer the service to another company if your rights stay the same, and we will tell you first. We send notices to the email on your account, or show them in the portal.</p>
 <p>Contact: ${CONTACT}, ${PHONE}.</p>`;
 
 const GAPS = (EFFECTIVE + PRIVACY + TERMS).split('class="gap"').length - 1;
