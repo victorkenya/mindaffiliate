@@ -74,6 +74,17 @@ const CSS = `
   .mini-kpis{grid-template-columns:repeat(2,1fr)}
   .steps,.aud{grid-template-columns:1fr}
 }
+/* Sample table: fits phones from 360px. Below that it scrolls, so a cue says so. */
+.sample-cue{display:none}
+@media (max-width:560px){
+  .sample th,.sample td{padding-left:3px;padding-right:3px}
+  .sample th{letter-spacing:0;text-transform:none}
+  .sample td:first-child{white-space:nowrap}
+  .sample tr>:first-child{padding-left:0}
+  .sample tr>:last-child{padding-right:0}
+}
+@media (max-width:389px){.sample table{font-size:13px}}
+@media (max-width:359px){.sample-cue{display:block;margin:0 0 4px;font-size:12px;color:var(--muted)}}
 `;
 
 function sampleCard() {
@@ -85,6 +96,7 @@ function sampleCard() {
   return `<section class="sample" aria-label="Sample dashboard"><div class="card">
   <div class="sample-head"><h3 style="margin:0">What your dashboard shows</h3><span class="tag-sample">Sample data · not real results</span></div>
   <div class="mini-kpis"><div><b>776</b><span>Valid clicks</span></div><div><b>41</b><span>WhatsApp taps</span></div><div><b>18</b><span>Confirmed sales</span></div><div><b>KES 13,630</b><span>Owed to creators</span></div></div>
+  <p class="sample-cue">Swipe the table to see commission →</p>
   <div class="tw"><table><thead><tr><th>Creator</th><th>Top platform</th><th class="n">Clicks</th><th class="n">Sales</th><th class="n">Commission</th></tr></thead><tbody>
   ${rows.map((r) => `<tr><td>${r[0]}</td><td>${r[1]}</td><td class="n">${r[2]}</td><td class="n">${r[3]}</td><td class="n">${r[4]}</td></tr>`).join('')}
   </tbody></table></div></div></section>`;
