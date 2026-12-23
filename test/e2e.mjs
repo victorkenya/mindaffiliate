@@ -116,14 +116,16 @@ const rows = r.text.split('<tr>').find((t) => t.includes('Test Brand ' + tag));
 const wid = rows.match(/action="\/admin\/workspaces\/(\w+)"/)[1];
 await admin(`/admin/workspaces/${wid}`, { method: 'POST', form: { status: 'active', plan: 'pilot' } });
 
-// Tracked clicks
+// Tracked clicks. A link preview opens the link first, from the same connection: it must not use up the real click.
+await anon(`/r/${slug}`, { follow: false, headers: { 'User-Agent': 'WhatsApp/2.23.20.0', ...ip('1.1.1.1') } });
 r = await anon(`/r/${slug}?p=tiktok`, { follow: false, headers: { 'User-Agent': 'Mozilla/5.0 (iPhone)', ...ip('1.1.1.1') } });
 const loc = new URL(r.loc);
 const clickId = loc.searchParams.get('ma_click');
 ok(r.status === 302 && clickId && loc.searchParams.get('ma_code') === code && loc.searchParams.get('utm_source') === 'tiktok', 'active link redirects with click id, code and UTMs');
-await anon(`/r/${slug}?p=tiktok`, { follow: false, headers: { 'User-Agent': 'Mozilla/5.0 (iPhone)', ...ip('1.1.1.1') } }); // duplicate (same IP)
+await anon(`/r/${slug}?p=tiktok`, { follow: false, headers: { 'User-Agent': 'Mozilla/5.0 (iPhone)', ...ip('1.1.1.1') } }); // duplicate (same device and IP)
+await anon(`/r/${slug}?p=tiktok`, { follow: false, headers: { 'User-Agent': 'Mozilla/5.0 (Linux; Android 14)', ...ip('1.1.1.1') } }); // other device on the same connection: counts
 await anon(`/r/${slug}`, { follow: false, headers: { 'User-Agent': 'facebookexternalhit/1.1' } }); // bot
-// Instagram click on the second creator's link: duplicates are per link and IP, and on staging every click can share one IP
+// Instagram click on the second creator's link: duplicates are per link
 await anon(`/r/${slug2}`, { follow: false, headers: { 'User-Agent': 'Mozilla/5.0 Instagram 300.0', ...ip('2.2.2.2') } });
 if (LOCAL) await anon(`/r/${slug}`, { follow: false, headers: { 'User-Agent': 'Mozilla/5.0 (iPhone)', ...ip('2.2.2.2') } }); // same link, other IP: counts
 r = await anon('/r/nosuch1', { follow: false });
@@ -291,11 +293,11 @@ ok(r.text.includes('(0 attributed') && r.text.includes('1 had a creator'), 'CSV 
   ok(past.text.includes('campaign has ended') && !(await creator('/creator/open')).text.includes('Past ' + tag), 'ended campaign is hidden');
 }
 
-// Dashboard numbers: commission 10% of 70,000 = 7,000. Valid clicks: tiktok, instagram, two rule tests = 4, plus one more:
+// Dashboard numbers: commission 10% of 70,000 = 7,000. Valid clicks: tiktok from two devices, instagram, two rule tests = 5, plus one more:
 // locally the click from another IP; on staging the repeat click, only if it left through a different IP than the first.
 r = await brand('/brand');
 const valid = Number(r.text.match(/Valid clicks<\/div><div class="v">(\d+)</)?.[1]);
-ok(LOCAL ? valid === 5 : valid === 4 || valid === 5, 'dashboard valid clicks exclude bot and duplicate');
+ok(LOCAL ? valid === 6 : valid === 5 || valid === 6, 'dashboard valid clicks: previews and repeats excluded, second device on one connection included');
 ok(r.text.includes('KES 7,000'), 'dashboard commission KES 7,000');
 ok(r.text.includes('tiktok') && r.text.includes('instagram'), 'platform breakdown');
 

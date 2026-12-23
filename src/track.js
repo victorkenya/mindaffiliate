@@ -5,6 +5,8 @@ export const PLATFORMS = ['tiktok', 'instagram', 'x', 'whatsapp', 'youtube', 'fa
 
 const BOT_RE = /bot|crawl|spider|slurp|preview|facebookexternalhit|whatsapp\/|telegrambot|skypeuripreview|curl|wget|python-requests|httpclient|headless|lighthouse|embedly|discordbot|linkedinbot|pinterest|bingpreview/i;
 
+const REPEAT_WINDOW = 30 * 60e3;
+
 function inferPlatform(req, p) {
   if (p && PLATFORMS.includes(p)) return p;
   const ua = req.headers.get('User-Agent') || '';
@@ -45,17 +47,18 @@ export async function shortLink(req, env, ctx, slug) {
   const platform = inferPlatform(req, (url.searchParams.get('p') || '').toLowerCase());
   const ip = req.headers.get('CF-Connecting-IP') || '';
   const ipHash = await sha256(ip + '|' + (env.IP_SALT || 'mindaffiliate'));
+  const visitorHash = await sha256(ip + '|' + ua + '|' + (env.IP_SALT || 'mindaffiliate'));
   const isBot = BOT_RE.test(ua) || !ua ? 1 : 0;
   const clickId = rid(16);
   const ts = now();
 
-  ctx.waitUntil((async () => {
-    const dup = await env.DB.prepare('SELECT 1 FROM clicks WHERE membership_id=? AND ip_hash=? AND ts > ? LIMIT 1')
-      .bind(row.mid, ipHash, ts - 30 * 60e3).first();
-    await env.DB.prepare(
-      'INSERT INTO clicks (id,membership_id,campaign_id,platform,device,country,ip_hash,is_bot,is_duplicate,ts) VALUES (?,?,?,?,?,?,?,?,?,?)'
-    ).bind(clickId, row.mid, row.cid, platform, device(ua), req.cf?.country || null, ipHash, isBot, dup ? 1 : 0, ts).run();
-  })());
+  // A repeat is the same browser on the same connection opening this link again within 30 minutes. Automated
+  // visits are flagged as bots only: a link preview must not make the person's own visit look like a repeat.
+  ctx.waitUntil(env.DB.prepare(
+    `INSERT INTO clicks (id,membership_id,campaign_id,platform,device,country,ip_hash,visitor_hash,is_bot,is_duplicate,ts)
+     SELECT ?1,?2,?3,?4,?5,?6,?7,?8,?9,
+       ?9 = 0 AND EXISTS (SELECT 1 FROM clicks WHERE membership_id = ?2 AND visitor_hash = ?8 AND is_bot = 0 AND ts > ?10 - ${REPEAT_WINDOW}), ?10`
+  ).bind(clickId, row.mid, row.cid, platform, device(ua), req.cf?.country || null, ipHash, visitorHash, isBot, ts).run());
 
   dest.searchParams.set('ma_click', clickId);
   dest.searchParams.set('ma_code', row.code);

@@ -94,6 +94,7 @@ CREATE TABLE IF NOT EXISTS clicks (
   device TEXT,
   country TEXT,
   ip_hash TEXT,
+  visitor_hash TEXT,                           -- salted hash of IP and browser, to spot repeat clicks; null before Dec 2026
   is_bot INTEGER NOT NULL DEFAULT 0,
   is_duplicate INTEGER NOT NULL DEFAULT 0,
   ts INTEGER NOT NULL
