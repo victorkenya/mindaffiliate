@@ -6,6 +6,7 @@ import {
 import { layout, copyField, kpi, table, bars, statusBadge } from './views.js';
 import { AUTO_DAYS, reviewCards, saleDecision, confirmMany } from './confirm.js';
 import { ingestOrder, parseCsv, PLATFORMS, REASONS } from './track.js';
+import { alertBrand } from './alerts.js';
 
 const NAV = [
   ['/brand', 'Dashboard'], ['/brand/campaigns', 'Campaigns'], ['/brand/orders', 'Sales'],
@@ -220,7 +221,7 @@ async function campaignView(env, user, url, id) {
   return page(user, '/brand/campaigns', c.name, body, flashFrom(url));
 }
 
-async function memberUpdate(req, env, user, cid, mid) {
+async function memberUpdate(req, env, user, cid, mid, url, ctx) {
   if (!canEdit(user)) return forbidden(user);
   const c = await getCampaign(env, user, cid);
   if (!c) return redirect('/brand/campaigns');
@@ -230,7 +231,10 @@ async function memberUpdate(req, env, user, cid, mid) {
     // Kept, not deleted, so a declined creator sees the answer and cannot ask again and again.
     await env.DB.prepare("UPDATE memberships SET status='declined' WHERE id=? AND campaign_id=? AND status='pending'").bind(mid, c.id).run();
   } else if (['approved', 'paused'].includes(s)) {
-    await env.DB.prepare('UPDATE memberships SET status=? WHERE id=? AND campaign_id=?').bind(s, mid, c.id).run();
+    // Resuming a paused creator is not a new approval, so it sends no email.
+    const fresh = s === 'approved' && await env.DB.prepare("UPDATE memberships SET status='approved' WHERE id=? AND campaign_id=? AND status IN ('pending','declined') RETURNING creator_id").bind(mid, c.id).first();
+    if (fresh) ctx.waitUntil(alertBrand(env, url.origin, 'approved', c.id, fresh.creator_id, user));
+    else await env.DB.prepare('UPDATE memberships SET status=? WHERE id=? AND campaign_id=?').bind(s, mid, c.id).run();
   }
   await audit(env, user, 'membership.' + s, { campaign: c.id, membership: mid });
   return redirect(`/brand/campaigns/${c.id}`);
@@ -463,7 +467,7 @@ async function teamAdd(req, env, user) {
 }
 
 // ---------------- Router ----------------
-export async function brandRoutes(req, env, user, url) {
+export async function brandRoutes(req, env, user, url, ctx) {
   const p = url.pathname, M = req.method;
   let m;
   if (p === '/brand' && M === 'GET') return dashboard(env, user, url);
@@ -472,7 +476,7 @@ export async function brandRoutes(req, env, user, url) {
   if ((m = p.match(/^\/brand\/campaigns\/(\w+)$/)) && M === 'GET') return campaignView(env, user, url, m[1]);
   if ((m = p.match(/^\/brand\/campaigns\/(\w+)\/status$/)) && M === 'POST') return campaignStatus(req, env, user, m[1]);
   if ((m = p.match(/^\/brand\/campaigns\/(\w+)\/listed$/)) && M === 'POST') return campaignListed(req, env, user, m[1]);
-  if ((m = p.match(/^\/brand\/campaigns\/(\w+)\/members\/(\w+)$/)) && M === 'POST') return memberUpdate(req, env, user, m[1], m[2]);
+  if ((m = p.match(/^\/brand\/campaigns\/(\w+)\/members\/(\w+)$/)) && M === 'POST') return memberUpdate(req, env, user, m[1], m[2], url, ctx);
   if (p === '/brand/orders' && M === 'GET') return ordersPage(env, user, url);
   if (p === '/brand/orders/csv' && M === 'POST') return ordersCsv(req, env, user);
   if (p === '/brand/orders/manual' && M === 'POST') return ordersManual(req, env, user);

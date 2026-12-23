@@ -3,6 +3,7 @@ import { rid, now, esc, kes, num, kenyaDate, html, redirect, form, str, upperCod
 import { layout, copyField, kpi, table, statusBadge, T } from './views.js';
 import { statementDetail } from './brand.js';
 import { creatorSales, disputeRejection } from './confirm.js';
+import { alertBrand } from './alerts.js';
 
 
 function nav(t) {
@@ -80,10 +81,10 @@ async function openCampaigns(env, user, url) {
   return page(user, '/creator/open', t.open, `<h1>${t.open}</h1><p class="muted">${rows.length ? t.openIntro : t.noOpen}</p><div class="grid two">${cards}</div>`, flashFrom(url));
 }
 
-async function requestJoin(env, user, id) {
+async function requestJoin(env, user, id, alert) {
   const c = await env.DB.prepare(`SELECT c.* ${OPEN_SQL} AND c.id=?`).bind(now(), id).first();
   if (!c) return redirect('/creator/open?err=' + encodeURIComponent(user.lang === 'sw' ? 'Kampeni hiyo haipokei maombi tena.' : 'That campaign is no longer open to requests.'));
-  return addMember(env, user, c, '/creator/open');
+  return addMember(env, user, c, '/creator/open', alert);
 }
 
 async function joinPreview(env, user, url, code) {
@@ -111,20 +112,22 @@ async function uniqueCode(env, workspaceId, prefix, name) {
   return `${prefix}-${upperCode(8)}`;
 }
 
-async function join(req, env, user) {
+async function join(req, env, user, alert) {
   const f = await form(req);
   const code = str(f, 'code', 12).toUpperCase();
   const c = await env.DB.prepare("SELECT * FROM campaigns WHERE join_code=? AND status='active'").bind(code).first();
   if (!c) return redirect('/creator?err=' + encodeURIComponent(user.lang === 'sw' ? 'Nambari hiyo haipo.' : 'That join code does not match an open campaign.'));
-  return addMember(env, user, c, '/creator');
+  return addMember(env, user, c, '/creator', alert);
 }
 
 // Adds a pending membership for the brand to approve. A creator who already has one keeps it as it is.
-async function addMember(env, user, c, back) {
+async function addMember(env, user, c, back, alert) {
   const added = await env.DB.prepare('INSERT INTO memberships (id,campaign_id,creator_id,slug,code,status,created_at) VALUES (?,?,?,?,?,?,?) ON CONFLICT(campaign_id,creator_id) DO NOTHING')
     .bind(rid(), c.id, user.id, rid(7), await uniqueCode(env, c.workspace_id, c.code_prefix, user.name), 'pending', now()).run();
-  if (added.meta.changes) await audit(env, user, 'membership.requested', { campaign: c.id, via: back === '/creator' ? 'code' : 'listing' });
-  else {
+  if (added.meta.changes) {
+    await audit(env, user, 'membership.requested', { campaign: c.id, via: back === '/creator' ? 'code' : 'listing' });
+    alert(c.id);
+  } else {
     const m = await env.DB.prepare('SELECT status FROM memberships WHERE campaign_id=? AND creator_id=?').bind(c.id, user.id).first();
     const t = T[user.lang === 'sw' ? 'sw' : 'en'];
     if (m?.status === 'declined') return redirect(`${back}?err=` + encodeURIComponent(t.declined));
@@ -215,13 +218,14 @@ async function profileSave(req, env, user) {
   return redirect('/creator/profile?ok=' + encodeURIComponent('Saved.'));
 }
 
-export async function creatorRoutes(req, env, user, url) {
+export async function creatorRoutes(req, env, user, url, ctx) {
+  const alert = (campaign) => ctx.waitUntil(alertBrand(env, url.origin, 'request', campaign, user.id, user));
   const p = url.pathname, M = req.method;
   let m;
   if (p === '/creator' && M === 'GET') return home(env, user, url);
   if (p === '/creator/open' && M === 'GET') return openCampaigns(env, user, url);
-  if ((m = p.match(/^\/creator\/open\/(\w+)$/)) && M === 'POST') return requestJoin(env, user, m[1]);
-  if (p === '/creator/join' && M === 'POST') return join(req, env, user);
+  if ((m = p.match(/^\/creator\/open\/(\w+)$/)) && M === 'POST') return requestJoin(env, user, m[1], alert);
+  if (p === '/creator/join' && M === 'POST') return join(req, env, user, alert);
   if ((m = p.match(/^\/creator\/join\/([A-Za-z0-9]+)$/)) && M === 'GET') return joinPreview(env, user, url, m[1]);
   if (p === '/creator/performance') return performance(env, user, url);
   if (p === '/creator/earnings') return earnings(env, user, url);

@@ -84,14 +84,19 @@ export default {
       return redirect('/creator/signup?next=' + encodeURIComponent(p));
     }
 
+    // Links in emails to brands open the campaign after sign-in.
+    if (/^\/brand\/campaigns\/\w+$/.test(p) && !user && req.method === 'GET') {
+      return redirect('/brand/login?next=' + encodeURIComponent(p));
+    }
+
     // ---- Portals ----
     if (p === '/brand' || p.startsWith('/brand/')) {
       const deny = requireType(user, 'brand_user'); if (deny) return deny;
-      return (await brandRoutes(req, env, user, url)) || notFound(user);
+      return (await brandRoutes(req, env, user, url, ctx)) || notFound(user);
     }
     if (p === '/creator' || p.startsWith('/creator/')) {
       const deny = requireType(user, 'creator'); if (deny) return deny;
-      return (await creatorRoutes(req, env, user, url)) || notFound(user);
+      return (await creatorRoutes(req, env, user, url, ctx)) || notFound(user);
     }
     if (p === '/admin' || p.startsWith('/admin/')) {
       const deny = requireType(user, 'admin'); if (deny) return deny;
