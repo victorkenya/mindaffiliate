@@ -11,7 +11,7 @@ const gap = (what) => `<mark class="gap">[${esc(what)}]</mark>`;
 
 const VERSION = '1.0';
 const EFFECTIVE = gap('effective date');
-const COMPANY = gap('exact registered company name');
+const COMPANY = 'Mindful Marketing Solutions Ltd';
 const COMPANY_NO = gap('company registration number');
 const ADDRESS = gap('physical or postal address');
 // Fill in once registered with the Office of the Data Protection Commissioner. Left empty, the policy says nothing about it.
