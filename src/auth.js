@@ -16,7 +16,7 @@ export async function currentUser(req, env) {
     `SELECT u.*, w.name AS workspace_name, w.status AS workspace_status, w.pause_reason, w.plan AS workspace_plan
        FROM sessions s JOIN users u ON u.id = s.user_id
        LEFT JOIN workspaces w ON w.id = u.workspace_id
-      WHERE s.id = ? AND s.expires_at > ?`
+      WHERE s.id = ? AND s.expires_at > ? AND u.deleted_at IS NULL`
   ).bind(sid, now()).first();
   return row || null;
 }
@@ -67,6 +67,7 @@ export function authPage(env, { title, portal, fields, action, alt, err, info, l
 
 function wrongNote(url) {
   if (url.searchParams.has('reset')) return 'Your password is changed. Sign in with the new one.';
+  if (url.searchParams.has('deleted')) return 'Your account is deleted. / Akaunti yako imefutwa.';
   const w = url.searchParams.get('wrong');
   if (!w) return '';
   const names = { brand_user: 'a brand account', creator: 'a creator account', admin: 'a staff account' };

@@ -8,6 +8,7 @@ import {
   creatorLoginPage, creatorSignupPage, creatorSignup, creatorLogin, adminLoginPage, adminLogin, HOME,
 } from './auth.js';
 import { autoConfirm } from './confirm.js';
+import { deleteAccounts } from './closing.js';
 import { alertStaff } from './trust.js';
 import { shortLink, intentEvent, snippet, webhook } from './track.js';
 import { brandRoutes } from './brand.js';
@@ -111,9 +112,10 @@ export default {
     return notFound(user);
   },
 
-  // Daily: confirm sales the brand left past the time limit, delete data past its retention period, then tell staff about unusual brands.
+  // Daily: confirm sales the brand left past the time limit, delete accounts that are due, delete data past its retention period, then tell staff about unusual brands.
   async scheduled(event, env) {
     await autoConfirm(env);
+    await deleteAccounts(env);
     await cleanup(env);
     await alertStaff(env);
   },

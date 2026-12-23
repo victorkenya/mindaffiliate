@@ -36,7 +36,7 @@ The hero photo is AI-generated: never caption it, name the person or place it ne
 | Turnstile widget | `MindAffiliate` (production sign-up and login forms) |
 | KV namespace | `mindaffiliate-files` · f7a1f96356344b9fbdc3e33e51648e70 (hero images under `img/`, deploy artefacts, flagship backups) |
 | Upload Worker | `mindaffiliate-uploader` (workers.dev **disabled**; token-protected PUT into the KV namespace, used to move build files to Cloudflare. Re-enable its workers.dev URL and rotate `UPLOAD_TOKEN` before using it again) |
-| Cron | daily 03:17 UTC: confirms sales left unanswered for 14 days (`src/confirm.js`), then clears old data (`src/cleanup.js`): expired sessions, password reset records older than 2 days, clicks and intent taps older than 13 months, and audit log entries older than 24 months. Last, it emails staff about unusual brands (`src/trust.js`) |
+| Cron | daily 03:17 UTC: confirms sales left unanswered for 14 days (`src/confirm.js`), deletes creator accounts that are due (`src/closing.js`), then clears old data (`src/cleanup.js`): expired sessions, password reset records older than 2 days, clicks and intent taps older than 13 months, and audit log entries older than 24 months. Last, it emails staff about unusual brands (`src/trust.js`) |
 
 Worker settings: vars `ENV_NAME`, `GO_BASE`, `ADMIN_EMAILS`, `TURNSTILE_SITEKEY`; secrets `IP_SALT`, `ADMIN_SETUP_TOKEN`, `TURNSTILE_SECRET`, `RESEND_API_KEY`.
 
@@ -71,6 +71,16 @@ The brand has the final say on whether a sale happened. The rules it accepted de
 ## Emails to brands about creators
 
 `src/alerts.js` emails a workspace's owners and marketers (the first five) when a creator asks to join a campaign, and again when that creator is approved. Resuming a paused creator sends nothing. Each workspace gets at most 10 of each kind in 24 hours, because all email shares one Resend quota with password resets; requests over the limit still show on the campaign page. Sends, skips and failures go to the audit log as `alert.*`.
+
+## Account deletion
+
+Creators delete their own account under **Profile → Delete my account** (`src/closing.js`), with their password. They see the date first, `DELETE_DAYS` (30) days ahead, and can cancel until the account is deleted.
+
+- **From the request:** their links still redirect but stop counting, and sales dated after the request earn nothing (webhook reason `creator_leaving`). They cannot join campaigns. They can still sign in, see earnings and dispute.
+- **On the date:** the daily run erases name, contacts, password, profile, link names and codes, and keeps orders, statements, clicks and the audit log under an internal ID. Changing `DELETE_DAYS` does not move dates already promised.
+- **If something is open that day**, only the optional profile details go, and the rest waits: sales awaiting confirmation, rejections and refunds the creator can still dispute (14 days) or the brand has not answered, confirmed commission not on a statement, unpaid or disputed statements, and statements marked paid in the last 14 days. The creator can then choose to delete without waiting.
+- **Brands** see who is leaving and what to settle on the Statements page. **Staff** see it under Creators, and a notice on the overview for accounts still waiting 90 days after the request.
+- A new table with a creator's personal details needs a line in `deleteAccounts()`.
 
 ## Password reset
 
@@ -134,6 +144,16 @@ With a Cloudflare API token (Workers Scripts Edit, D1 Edit) and the real `databa
 npx wrangler deploy                    # staging
 npx wrangler deploy --env production   # production: only after Victor approves
 ```
+
+**Before the first release with account deletion**, add its columns, once. The older code ignores them; without them the new code cannot sign anyone in.
+
+```sql
+ALTER TABLE users ADD COLUMN delete_requested_at INTEGER;
+ALTER TABLE users ADD COLUMN delete_at INTEGER;
+ALTER TABLE users ADD COLUMN deleted_at INTEGER;
+```
+
+Do not roll back to older code while accounts are waiting to be deleted without telling those creators: it ignores their request.
 
 Databases created before `clicks.visitor_hash` existed need it added **before** this code is deployed, or no clicks are saved:
 `ALTER TABLE clicks ADD COLUMN visitor_hash TEXT;` (the older code ignores the column, so rolling back is safe).

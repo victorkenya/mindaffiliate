@@ -393,6 +393,95 @@ ok(r.text.includes('marked paid'), 'creator sees marked paid');
   }
 }
 
+// Account deletion: asked for by the creator, 30 days ahead, waits while something is open
+{
+  const phone = '07' + String(crypto.randomInt(1e8)).padStart(8, '0'), email = `delivered+del${tag}@resend.dev`, name = 'Delia ' + tag;
+  const leaver = client(), post = (path, form = {}, opts) => leaver(path, { method: 'POST', form, ...opts });
+  await post('/creator/signup', { name, phone, email, password: 'creatorpass9', county: 'Kisumu', lang: 'en', accept: 'yes' });
+  await post('/creator/join', { code: joinCode });
+  const member = async () => (await brand(`/brand/campaigns/${campId}`)).text.split('<tr>').find((t) => t.includes(name)).split('</tr>')[0];
+  await brand(`/brand/campaigns/${campId}/members/${(await member()).match(/members\/(\w+)"/)[1]}`, { method: 'POST', form: { status: 'approved' } });
+  const h = (await leaver('/creator')).text, slug3 = h.match(/\/r\/([a-z0-9]{7})"/)[1], code3 = h.match(/value="(BF-DELIA-[A-Z0-9]{4})"/)[1];
+  await send([{ order_ref: 'D-1', value: 1000, code: code3 }]);
+
+  const date = day(30);
+  ok((await leaver('/creator/profile')).text.includes('href="/creator/delete"'), 'profile links to account deletion');
+  r = await leaver('/creator/delete');
+  ok(r.text.includes(`deleted on <b>${date}</b>`) && r.text.includes('Sales waiting for the brand to confirm (1)'), 'creator sees the date and what is open before confirming');
+  r = await post('/creator/delete', { password: 'wrong' });
+  ok(r.text.includes('not right') && !(await leaver('/creator')).text.includes('will be deleted on'), 'deletion needs the password');
+  ok((await post('/creator/delete', { password: 'creatorpass9' })).text.includes('Cancel deletion') && (await leaver('/creator')).text.includes(`will be deleted on ${date}`), 'request accepted, every page shows the date');
+  const click = () => anon(`/r/${slug3}`, { follow: false, headers: { 'User-Agent': 'Mozilla/5.0 (iPhone)', ...ip('7.7.7.7') } });
+  ok((await click()).loc === 'https://example.com/bf', 'link still redirects but no longer counts');
+  ok((await post('/creator/join', { code: joinCode })).text.includes('Cancel that first'), 'no new campaigns while leaving');
+  o = await send([{ order_ref: 'D-before', value: 500, code: code3, ordered_at: at(-1) }, { order_ref: 'D-after', value: 500, code: code3, ordered_at: at(1) }]);
+  ok(o['D-before'].attributed && o['D-after'].reason === 'creator_leaving', 'sales before the request earn, later ones do not');
+  r = await brand('/brand/statements');
+  ok(r.text.includes('Creators deleting their accounts') && r.text.includes(`leaving ${date}`) && !(await member()).includes('<button'), 'brand sees who is leaving and what to settle');
+  ok((await admin('/admin/creators')).text.includes(`leaving ${date}`), 'staff see it too');
+  ok((await post('/creator/delete/now', { password: 'creatorpass9' })).text.includes('Cancel deletion'), 'cannot skip the wait before the date');
+  ok((await post('/creator/delete/cancel')).text.includes('Deletion cancelled') && (await click()).loc.includes('ma_click='), 'cancelling makes the link count again');
+
+  if (LOCAL) {
+    const db = (sql) => JSON.parse(execFileSync('npx', ['wrangler', 'd1', 'execute', 'mindaffiliate-staging', '--local', '--json', ...(process.env.PERSIST ? ['--persist-to', process.env.PERSIST] : []), '--command', sql], { encoding: 'utf8' }))[0].results;
+    const daily = () => fetch(BASE + '/cdn-cgi/handler/scheduled');
+    const uid = db(`SELECT id FROM users WHERE email='${email}'`)[0].id;
+    const alive = async () => (await leaver('/creator', { follow: false })).status === 200; // a deleted account is signed out
+    const due = () => db(`UPDATE users SET delete_at=${Date.now() - 1000} WHERE id='${uid}'`);
+    const old = 15 * 86400e3, sale = async (ref) => orderId((await brand('/brand/orders')).text, ref);
+    await post('/creator/delete', { password: 'creatorpass9' });
+    await daily(); ok(await alive(), 'nothing is deleted before the date');
+    due(); await daily();
+    ok(await alive() && db(`SELECT 1 FROM creators WHERE user_id='${uid}'`).length === 0, 'waits for unconfirmed sales, but erases optional details');
+    ok((await leaver('/creator/delete')).text.includes('Delete now without waiting'), 'after the date the creator may stop waiting');
+    db(`UPDATE users SET delete_requested_at=delete_requested_at-${91 * 86400e3} WHERE id='${uid}'`);
+    ok((await admin('/admin')).text.includes('over 90 days ago'), 'staff are told about accounts still waiting after 90 days');
+
+    await brand(`/brand/orders/${await sale('D-1')}/confirm`, { method: 'POST', form: {} });
+    const rejected = await sale('D-before');
+    await brand(`/brand/orders/${rejected}/reject`, { method: 'POST', form: { reason: 'cancelled', note: 'never paid' } });
+    await daily(); ok(await alive(), 'waits for commission not on a statement');
+    await brand('/brand/statements', { method: 'POST', form: { period: day(0).slice(0, 7) } });
+    await daily(); ok(await alive(), 'waits for an unpaid statement');
+    db(`UPDATE statements SET status='marked_paid', paid_at=${Date.now()} WHERE creator_id='${uid}'; UPDATE orders SET decided_at=decided_at-${old} WHERE id='${rejected}'`);
+    await daily(); ok(await alive(), 'waits 14 days after a statement is marked paid');
+    db(`UPDATE statements SET paid_at=paid_at-${old} WHERE creator_id='${uid}'; UPDATE orders SET decided_at=${Date.now()} WHERE id='${rejected}'`);
+    await daily(); ok(await alive(), 'waits while a rejection can be disputed');
+    await post(`/creator/sales/${rejected}/dispute`, { note: 'It was paid' });
+    db(`UPDATE orders SET decided_at=decided_at-${old} WHERE id='${rejected}'`);
+    await daily(); ok(await alive(), 'waits for the brand to answer a dispute');
+    await brand(`/brand/orders/${rejected}/keep`, { method: 'POST', form: { note: 'Checked again' } });
+
+    const inbox = [];
+    const resend = http.createServer((q, a) => {
+      let b = ''; q.on('data', (d) => { b += d; });
+      q.on('end', () => { inbox.push(JSON.parse(b)); a.setHeader('Connection', 'close'); a.end('{"id":"1"}'); });
+    }).listen(8799);
+    await daily(); await new Promise((s) => setTimeout(s, 500));
+    const u = db(`SELECT * FROM users WHERE id='${uid}'`)[0], left = JSON.stringify([u, db(`SELECT * FROM memberships WHERE creator_id='${uid}'`), db(`SELECT * FROM audit_log WHERE user_id='${uid}'`)]);
+    ok(u.deleted_at && u.name === 'Deleted account' && !left.includes(name) && !left.includes(email) && !left.includes(phone.slice(1)) && !left.includes(code3), 'once settled, the daily run erases the personal details');
+    ok(inbox.length === 1 && inbox[0].to[0] === email && inbox[0].subject.includes('is deleted'), 'creator gets one email that it is done');
+    ok(db(`SELECT COUNT(*) n FROM attributions WHERE creator_id='${uid}'`)[0].n === 2 && (await brand('/brand/statements')).text.includes('Deleted account'), 'sales and statements are kept');
+    ok((await leaver('/creator', { follow: false })).status === 303 && (await click()).status === 404, 'signed out, and the old link is gone');
+    ok((await client()('/creator/login', { method: 'POST', form: { id: phone, password: 'creatorpass9' } })).text.includes('is not right'), 'a deleted account cannot sign in');
+    await daily(); await new Promise((s) => setTimeout(s, 300));
+    ok(inbox.length === 1, 'a second run does nothing');
+
+    // The same phone can join again, and may choose not to wait once the date has passed.
+    inbox.length = 0;
+    await post('/creator/signup', { name, phone, email, password: 'creatorpass9', lang: 'sw', accept: 'yes' });
+    ok((await leaver('/creator/delete')).text.includes('Futa akaunti yako'), 'same phone can join again; deletion page in Swahili');
+    await post('/creator/delete', { password: 'creatorpass9' }); await new Promise((s) => setTimeout(s, 500));
+    ok(inbox.length === 1 && inbox[0].subject.includes('itafutwa') && inbox[0].text.includes('/creator/delete'), 'request emails the date and how to cancel');
+    const uid2 = db(`SELECT id FROM users WHERE email='${email}'`)[0].id;
+    db(`UPDATE users SET delete_at=${Date.now() - 1000} WHERE id='${uid2}'; INSERT INTO statements (id,workspace_id,creator_id,period,amount,order_count,created_at) VALUES ('st${tag}','${wid}','${uid2}','2026-12',10,1,1)`);
+    ok((await post('/creator/delete/now', { password: 'wrong' })).text.includes('si sahihi'), 'deleting without waiting needs the password too');
+    r = await post('/creator/delete/now', { password: 'creatorpass9' });
+    ok(r.text.includes('Your account is deleted') && db(`SELECT phone FROM users WHERE id='${uid2}'`)[0].phone === null, 'creator deletes without waiting, even with an unpaid statement');
+    await new Promise((s) => { resend.close(s); resend.closeAllConnections(); });
+  }
+}
+
 // Password reset: staff-issued link
 {
   const phone = '07' + String(crypto.randomInt(1e8)).padStart(8, '0');

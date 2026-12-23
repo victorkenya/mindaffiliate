@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import worker from '../src/index.js';
 import { cleanup, monthsBefore } from '../src/cleanup.js';
+import { deleteAccounts } from '../src/closing.js';
 import { LEGAL_DRAFT, LEGAL_VERSION } from '../src/legal.js';
 
 // The part of the D1 API the Worker uses.
@@ -16,7 +17,7 @@ function d1() {
     all: async () => ({ results: db.prepare(sql).all(...args) }),
     run: async () => db.prepare(sql).run(...args),
   });
-  return { raw: db, prepare: (sql) => stmt(sql), batch: async (list) => { for (const s of list) await s.run(); } };
+  return { raw: db, prepare: (sql) => stmt(sql), batch: async (list) => { const out = []; for (const s of list) out.push(await s.all()); return out; } };
 }
 const col = (DB, sql) => DB.raw.prepare(sql).all().map((r) => Object.values(r)[0]);
 
@@ -60,6 +61,10 @@ const creator = { name: 'C', email: 'c@test.co.ke', password: 'creatorpass1' };
   assert.deepEqual(rows.map((r) => [r.type, r.version, r.a]), [['brand_user', LEGAL_VERSION, 0], ['creator', LEGAL_VERSION, 1]]);
   assert.ok(rows.every((r) => Math.abs(Date.now() - r.t) < 60e3));
   console.log('PASS  sign-up stores version, date and 18+ confirmation');
+  env.DB.raw.exec("UPDATE users SET delete_requested_at=1, delete_at=2 WHERE type='creator'");
+  assert.equal(await deleteAccounts(env), 1);
+  assert.deepEqual(col(env.DB, 'SELECT u.type FROM legal_acceptances l JOIN users u ON u.id=l.user_id'), ['brand_user']);
+  console.log('PASS  deleting an account deletes its acceptance record');
 }
 if (LEGAL_DRAFT) {
   const env = { DB: d1(), ENV_NAME: 'production' };
@@ -68,5 +73,7 @@ if (LEGAL_DRAFT) {
   for (const p of ['/', '/brand/signup', '/creator/signup']) assert.ok(!/href="\/(privacy|terms)"|f-accept/.test(await (await get(env, p)).text()));
   assert.equal((await post(env, '/brand/signup', brand)).status, 303);
   assert.equal((await post(env, '/creator/signup', creator)).status, 303);
+  env.DB.raw.exec("UPDATE users SET delete_requested_at=1, delete_at=2 WHERE type='creator'");
+  assert.equal(await deleteAccounts(env), 1, 'deletion works without the table');
   console.log('PASS  production hides the draft and sign-up still works');
 }

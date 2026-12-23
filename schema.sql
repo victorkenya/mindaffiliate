@@ -22,7 +22,10 @@ CREATE TABLE IF NOT EXISTS users (
   workspace_id TEXT REFERENCES workspaces(id),
   role TEXT,                                   -- owner | marketer | finance (brand users)
   lang TEXT NOT NULL DEFAULT 'en',
-  created_at INTEGER NOT NULL
+  created_at INTEGER NOT NULL,
+  delete_requested_at INTEGER,                 -- creator asked to delete the account; later sales do not earn
+  delete_at INTEGER,                           -- the date they were shown; null again if they cancel
+  deleted_at INTEGER                           -- personal details erased; the row stays for old sales and statements
 );
 CREATE UNIQUE INDEX IF NOT EXISTS users_email ON users(type, email) WHERE email IS NOT NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS users_phone ON users(type, phone) WHERE phone IS NOT NULL;

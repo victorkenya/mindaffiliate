@@ -57,7 +57,7 @@ ${list([
     '<b>Creators</b> see their own results and statements. If a brand turns on the leaderboard, other creators in that campaign see your first name and number of sales.',
     '<b>Our staff</b> see what they need to approve brands, prevent fraud and give support.',
     '<b>Cloudflare</b> hosts the service and runs the check that you are not a bot.',
-    '<b>Resend</b> sends our emails: password resets, and notices to a brand when a creator asks to join or is approved for its campaign. It receives the email address each one goes to and its contents, including the creator’s name in those notices.',
+    '<b>Resend</b> sends our emails: password resets, account deletion notices, and notices to a brand when a creator asks to join or is approved for its campaign. It receives the email address each one goes to and its contents, including the creator’s name in those notices.',
     '<b>Authorities</b>, where the law requires it.',
   ])}
 <p>We do not sell personal data.</p>
@@ -75,13 +75,13 @@ ${list([
 
 <h2>7. How long we keep it</h2>
 ${grid(['Data', 'Kept for'], [
-    ['Account and profile', 'While the account is open, then 90 days. ' + gap('Only once creators can delete their own account: If a creator asks us to delete it, 30 days after they ask, or later if something is still open')],
+    ['Account and profile', 'While the account is open, then 90 days. If a creator asks us to delete it, 30 days after they ask, or later if something is still open'],
     ['Clicks and button taps', '13 months, then deleted or made anonymous'],
     ['Orders, commissions, statements', '7 years after the statement, for tax, accounting and legal claims'],
     ['Audit log', '24 months'],
     ['Sign-in sessions', 'Up to 14 days'],
   ])}
-<p>${gap('Only once creators can delete their own account: Creators can ask for deletion in the portal. We show the deletion date first, and you can cancel until then. We wait longer only while a sale, dispute or payment is still open, or for 14 days after a payment so you can check it arrived, and tell you which. Optional profile details go on the date shown whatever is open. During that time we use your data only to settle it. You can email us if you do not want to wait. After deletion we remove your name, contact details and profile. Sales and commission records stay for the periods above, without those details, except that an old discount code can include a first name.')}</p>
+<p>Creators can ask for deletion in the portal, under Profile. We show the deletion date first, and you can cancel until then. We wait longer only while a sale, dispute or payment is still open, or for 14 days after a payment so you can check it arrived, and tell you which. Optional profile details go on the date shown whatever is open. During that time we use your data only to settle it. You can email us if you do not want to wait. After deletion we remove your name, contact details and profile. Sales and commission records stay for the periods above, without those details, except that an old discount code can include a first name.</p>
 
 <h2>8. How we protect it</h2>
 <p>Connections are encrypted. Passwords are hashed, and so are the IP addresses and browser details behind clicks. Each brand sees only its own workspace, and access depends on role. Sales sent automatically must carry a valid signature. Important actions are logged. If a breach creates a real risk of harm, we will tell the Data Commissioner within 72 hours of becoming aware of it, and tell affected people as soon as reasonably possible.</p>
@@ -211,7 +211,7 @@ ${list([
 <p>The brand must have a lawful basis for the data it sends us, and must give its shoppers and site visitors their own privacy notice. For creators’ contact details it receives through MindAffiliate, the brand is a separate controller and must follow the Act.</p>
 
 <h2>12. Ending an account</h2>
-<p>You can close your account at any time by emailing us. ${gap('Only once creators can delete their own account: Creators can also ask for deletion in the portal. It takes effect 30 days after the request. From the request, your links stop earning. Sales dated before it still count. Deletion waits while a sale, dispute or payment is open.')} We can suspend or close an account that breaks these Terms, or end the service with 30 days’ notice. Commission already earned stays due from the brand, not from us. Records are kept as set out in the Privacy Policy.</p>
+<p>You can close your account at any time by emailing us. Creators can also ask for deletion in the portal, under Profile. It takes effect 30 days after the request. From the request, your links stop earning. Sales dated before it still count. Deletion waits while a sale, dispute or payment is open. We can suspend or close an account that breaks these Terms, or end the service with 30 days’ notice. Commission already earned stays due from the brand, not from us. Records are kept as set out in the Privacy Policy.</p>
 
 <h2>13. Our responsibility</h2>
 <p>We work to keep the service accurate and available, but it may have errors or downtime. As far as the law allows, we are not liable for commission a brand has not paid, lost sales or indirect loss. Our total liability is limited to ${gap('the fees you paid us in the last 12 months, or a KES amount, whichever is higher: counsel to settle')}. If someone claims against us because you broke these Terms or the law, you will cover our reasonable costs. Neither side is responsible for delays caused by events outside its reasonable control. Nothing here limits liability that the law does not let us limit, including rights under consumer protection law.</p>

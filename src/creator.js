@@ -6,6 +6,7 @@ import { creatorSales, disputeRejection, salesEvidence, openQuestions } from './
 import { VERSIONS, ruleList, ruleHistory } from './rules.js';
 import { brandRecords, recordLine } from './trust.js';
 import { alertBrand } from './alerts.js';
+import { deleteLink, deleteBanner, deletePage, requestDeletion, deleteNow, cancelDeletion, joinRefusal } from './closing.js';
 
 
 function nav(t) {
@@ -16,7 +17,7 @@ function page(user, active, title, body, flash) {
   const lang = user.lang === 'sw' ? 'sw' : 'en';
   const t = T[lang];
   const toggle = `<form method="post" action="/creator/lang" style="text-align:right;margin:-8px 0 8px"><input type="hidden" name="lang" value="${lang === 'sw' ? 'en' : 'sw'}"><button class="sm ghost">${lang === 'sw' ? 'English' : 'Kiswahili'}</button></form>`;
-  return html(layout({ title, user, nav: nav(t), active, body: toggle + body, flash, lang, portal: 'Creator' }));
+  return html(layout({ title, user, nav: nav(t), active, body: toggle + deleteBanner(user, active) + body, flash, lang, portal: 'Creator' }));
 }
 
 function flashFrom(url) {
@@ -132,6 +133,8 @@ async function join(req, env, user, alert) {
 
 // Adds a pending membership for the brand to approve. A creator who already has one keeps it as it is.
 async function addMember(env, user, c, back, alert) {
+  const refusal = joinRefusal(user);
+  if (refusal) return redirect(`${back}?err=` + encodeURIComponent(refusal));
   const added = await env.DB.prepare('INSERT INTO memberships (id,campaign_id,creator_id,slug,code,status,created_at) VALUES (?,?,?,?,?,?,?) ON CONFLICT(campaign_id,creator_id) DO NOTHING')
     .bind(rid(), c.id, user.id, rid(7), await uniqueCode(env, c.workspace_id, c.code_prefix, user.name), 'pending', now()).run();
   if (added.meta.changes) {
@@ -215,7 +218,7 @@ async function profile(env, user, url) {
     <p class="hint">${esc(user.name)} · ${esc(user.phone || '')} ${esc(user.email || '')}</p>
     <div class="row">${f('county', 'County', 'Nairobi')}${f('niche', 'Niche')}</div>
     <div class="row">${f('tiktok', 'TikTok', '@')}${f('instagram', 'Instagram', '@')}${f('x', 'X', '@')}${f('youtube', 'YouTube')}${f('whatsapp', 'WhatsApp channel')}</div>
-    <button>Save</button></form></div>`;
+    <button>Save</button></form></div>${deleteLink(user)}`;
   return page(user, '/creator/profile', t.profile, body, flashFrom(url));
 }
 
@@ -248,6 +251,13 @@ export async function creatorRoutes(req, env, user, url, ctx) {
   if ((m = p.match(/^\/creator\/sales\/(\w+)\/dispute$/)) && M === 'POST') return disputeRejection(req, env, user, m[1]);
   if (p === '/creator/profile' && M === 'GET') return profile(env, user, url);
   if (p === '/creator/profile' && M === 'POST') return profileSave(req, env, user);
+  if (/^\/creator\/delete(\/now)?$/.test(p)) {
+    const done = M === 'POST' && await (p.endsWith('/now') ? deleteNow(req, env, user) : requestDeletion(req, env, user, ctx, url.origin));
+    if (done) return done;
+    const d = await deletePage(env, user, M === 'POST');
+    return page(user, '/creator/delete', d.title, d.body, flashFrom(url));
+  }
+  if (p === '/creator/delete/cancel' && M === 'POST') return cancelDeletion(env, user);
   if (p === '/creator/lang' && M === 'POST') {
     const f = await form(req);
     await env.DB.prepare('UPDATE users SET lang=? WHERE id=?').bind(str(f, 'lang') === 'sw' ? 'sw' : 'en', user.id).run();
