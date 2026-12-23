@@ -75,8 +75,9 @@ function wrongNote(url) {
 
 // ---------- Brand ----------
 export function brandLoginPage(env, url, err) {
+  const next = safeNext(url.searchParams.get('next'), '/brand');
   return authPage(env, {
-    title: 'Brand sign in', portal: 'Brand portal', action: '/brand/login', err, info: wrongNote(url),
+    title: 'Brand sign in', portal: 'Brand portal', action: next === '/brand' ? '/brand/login' : `/brand/login?next=${encodeURIComponent(next)}`, err, info: wrongNote(url),
     fields: `<label for="f-email">Work email</label><input id="f-email" name="email" type="email" required autocomplete="email">
              <label for="f-password">Password</label><input id="f-password" name="password" type="password" required autocomplete="current-password">`,
     alt: `New brand or agency? <a href="/brand/signup">Create a workspace</a> · Creator? <a href="/creator/login">Creator sign in</a><br><a href="/brand/forgot">Forgot password?</a>`,
@@ -129,7 +130,7 @@ export async function brandLogin(req, env, url) {
   const u = await env.DB.prepare("SELECT * FROM users WHERE type='brand_user' AND email=?").bind(email).first();
   if (!u || !(await verifyPassword(str(f, 'password', 200), u.password_hash)))
     return brandLoginPage(env, url, 'Email or password is not right.');
-  return startSession(env, u, '/brand');
+  return startSession(env, u, safeNext(url.searchParams.get('next'), '/brand'));
 }
 
 // ---------- Creator ----------
@@ -163,8 +164,8 @@ export function creatorSignupPage(env, url, err) {
   });
 }
 
-function safeNext(n) {
-  return typeof n === 'string' && /^\/creator(\/[\w\-/]*)?$/.test(n) ? n : '/creator';
+function safeNext(n, home = '/creator') {
+  return typeof n === 'string' && /^\/(creator|brand)(\/[\w\-/]*)?$/.test(n) && (n + '/').startsWith(home + '/') ? n : home;
 }
 
 export async function creatorSignup(req, env, url) {

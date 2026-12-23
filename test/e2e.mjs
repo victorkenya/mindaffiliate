@@ -74,7 +74,7 @@ r = await anon('/creator/signup', { method: 'POST', form: { name: 'No Box', emai
 ok(r.status === 200 && r.text.includes('Please tick the box'), 'creator sign-up without the box is refused');
 
 // Brand signup
-r = await brand('/brand/signup', { method: 'POST', form: { workspace: 'Test Brand ' + tag, kind: 'brand', name: 'Bea Brand', email: `bea+${tag}@test.co.ke`, password: 'supersecret123', accept: 'yes' } });
+r = await brand('/brand/signup', { method: 'POST', form: { workspace: 'Test Brand ' + tag, kind: 'brand', name: 'Bea Brand', email: `delivered+bea${tag}@resend.dev`, password: 'supersecret123', accept: 'yes' } });
 ok(r.text.includes('Attribution dashboard') && r.text.includes('waiting for Mindful Marketing'), 'brand signup → dashboard with pending banner');
 
 // Campaign
@@ -384,6 +384,60 @@ ok(r.text.includes('marked paid'), 'creator sees marked paid');
   }
 }
 
+// Emails to the brand about creators. Checked locally only: a stand-in for Resend catches them.
+if (LOCAL) {
+  const inbox = [];
+  const resend = http.createServer((q, a) => {
+    let b = ''; q.on('data', (d) => { b += d; });
+    q.on('end', () => { inbox.push(JSON.parse(b)); a.setHeader('Connection', 'close'); a.end('{"id":"1"}'); });
+  }).listen(8799);
+  const settle = () => new Promise((s) => setTimeout(s, 500));
+  const team = client(), at = (who) => `${who}${tag}@test.co.ke`;
+  await team('/brand/signup', { method: 'POST', form: { workspace: 'Alerts ' + tag, kind: 'brand', name: 'Olive Owner', email: at('owner'), password: 'supersecret123', accept: 'yes' } });
+  for (const role of ['marketer', 'finance']) await team('/brand/team', { method: 'POST', form: { name: role, email: at(role), role, password: 'supersecret123' } });
+  const c = await team('/brand/campaigns', { method: 'POST', form: { name: 'Easter & more', landing_url: 'https://example.com/a', rule_type: 'flat', rule_value: '5' } });
+  const id = c.text.match(/action="\/brand\/campaigns\/(\w+)\/status"/)[1], join = c.text.match(/Join code: <b class="mono">([A-Z0-9]+)</)[1];
+  const newCreator = async (n, name) => {
+    const x = client();
+    await x('/creator/signup', { method: 'POST', form: { name, email: at('c' + n), password: 'creatorpass1', lang: 'en', accept: 'yes' } });
+    const ask = () => x('/creator/join', { method: 'POST', form: { code: join } });
+    await ask();
+    return ask;
+  };
+  const again = await newCreator(0, 'Zawadi <b>evil.example/x</b>');
+  await settle();
+  const to = () => inbox.map((m) => m.to[0]).sort().join();
+  ok(inbox.length === 2 && to() === [at('marketer'), at('owner')].join(), 'a request emails the owner and marketer, not finance');
+  const m0 = inbox[0];
+  ok(m0?.text.includes('has requested to join your campaign, Easter & more') && m0.text.includes(`/brand/campaigns/${id}\n`) && m0.html.includes('Easter &amp; more'), 'request email names the creator and campaign and links to it');
+  ok(!/evil\.example|<b>/.test(m0?.subject + m0?.text + m0?.html), 'a creator name cannot add links or markup to the email');
+  await again(); await settle();
+  ok(inbox.length === 2, 'asking twice sends one email');
+
+  const mid = (await team(`/brand/campaigns/${id}`)).text.match(/members\/(\w+)"/)[1];
+  const set = (status) => team(`/brand/campaigns/${id}/members/${mid}`, { method: 'POST', form: { status } });
+  inbox.length = 0;
+  await set('approved'); await settle();
+  ok(inbox.length === 2 && inbox.every((m) => m.subject.includes('has been approved') && m.text.includes('brief them on how they should use') && m.text.includes('Looking forward to a great campaign!')), 'approval emails the briefing reminder');
+  await set('paused'); await set('approved'); await settle();
+  ok(inbox.length === 2, 'pausing and resuming a creator sends nothing');
+
+  inbox.length = 0;
+  await Promise.all(Array.from({ length: 5 }, (_, i) => newCreator(i + 1, 'Early ' + i))); await settle();
+  await Promise.all(Array.from({ length: 4 }, (_, i) => newCreator(i + 6, 'Later ' + i))); await settle();
+  await newCreator(10, 'Over the limit'); await settle();
+  ok(inbox.length === 18 && !inbox.some((m) => m.subject.includes('Over the limit')), 'at most 10 request emails a day per brand');
+  ok((await team(`/brand/campaigns/${id}`)).text.includes('Over the limit'), 'a request over the limit still shows on the campaign page');
+
+  const link = `/brand/campaigns/${id}`, out = client();
+  r = await out(link, { follow: false });
+  ok(r.loc === '/brand/login?next=' + encodeURIComponent(link), 'the email link asks a signed-out brand to sign in');
+  const login = (c2, next, password = 'supersecret123') => c2('/brand/login?next=' + encodeURIComponent(next), { method: 'POST', form: { email: at('owner'), password }, follow: false });
+  ok((await login(out, link, 'wrong')).text.includes(`next=${encodeURIComponent(link)}"`) && (await login(out, link)).loc === link, 'after sign-in it opens the campaign, even after a wrong password');
+  ok((await login(client(), 'https://evil.example')).loc === '/brand' && (await login(client(), '//evil.example')).loc === '/brand' && (await login(client(), '/creator')).loc === '/brand', 'sign-in never redirects elsewhere');
+  await new Promise((s) => { resend.close(s); resend.closeAllConnections(); });
+}
+
 // Password reset: by email. Locally a stand-in for Resend catches the emails; on staging only the replies are checked.
 {
   const email = `delivered+${tag}@resend.dev`; // Resend's own test address: staging sends for real
@@ -446,6 +500,6 @@ for (const pth of ['/brand/campaigns', '/brand/orders', '/brand/statements', '/b
   r = await (pth.startsWith('/brand') ? brand : creator)(pth); ok(r.status === 200 && !r.text.includes('Error'), 'page ' + pth);
 }
 
-console.log('CREDS', JSON.stringify({brand: `bea+${tag}@test.co.ke`, creatorPhone: null, tag}));
+console.log('CREDS', JSON.stringify({brand: `delivered+bea${tag}@resend.dev`, creatorPhone: null, tag}));
 console.log(fails ? `\n${fails} FAILED` : '\nALL PASSED');
 process.exit(fails ? 1 : 0);

@@ -56,6 +56,10 @@ Worker settings: vars `ENV_NAME`, `GO_BASE`, `ADMIN_EMAILS`, `TURNSTILE_SITEKEY`
 - Run `schema.sql` on the production database before the release that publishes them: it adds `legal_acceptances`, and sign-up fails without it. The file is safe to re-run.
 - The retention periods in the policy and in `src/cleanup.js` must match. If you add a table that holds user ids or contact details, add it to the staff account deletion procedure too.
 
+## Emails to brands about creators
+
+`src/alerts.js` emails a workspace's owners and marketers (the first five) when a creator asks to join a campaign, and again when that creator is approved. Resuming a paused creator sends nothing. Each workspace gets at most 10 of each kind in 24 hours, because all email shares one Resend quota with password resets; requests over the limit still show on the campaign page. Sends, skips and failures go to the audit log as `alert.*`.
+
 ## Password reset
 
 **By email:** "Forgot password?" on the brand and creator sign-in pages emails a link that works once, for 30 minutes. The page gives the same answer whether or not the account exists. Limits: 3 requests an hour per account, 10 per connection. Email goes through Resend from `no-reply@mindfulmarketing.co.ke` and needs the `RESEND_API_KEY` secret on each Worker; without it nothing is sent and the audit log says so. **Keep click and open tracking off for that domain in Resend:** tracking rewrites the link through Resend's servers.
