@@ -1,6 +1,7 @@
 // Tracking: short links, click logging, intent events, site snippet, order intake, attribution.
 import { rid, now, sha256, hmacHex, safeEqual, json, html, esc, audit } from './lib.js';
-import { confirmSale } from './confirm.js';
+import { confirmSales, declineSales, resultOf } from './confirm.js';
+import { VERSIONS, applyRules, siteTest } from './rules.js';
 
 export const PLATFORMS = ['tiktok', 'instagram', 'x', 'whatsapp', 'youtube', 'facebook', 'qr', 'sms', 'other'];
 
@@ -144,12 +145,13 @@ const clickInWindow = (clickTs, windowDays, when) => when.to >= clickTs - 3600e3
 // Code sales: the order must fall inside the campaign dates. If the order also carries this creator's
 // own click, that click must still be inside the attribution window.
 async function findByCode(env, workspaceId, code, clickId, when) {
-  const r = await env.DB.prepare(
-    `SELECT m.id AS mid, m.creator_id, k.ts AS click_ts, c.* FROM memberships m JOIN campaigns c ON c.id = m.campaign_id
+  let r = await env.DB.prepare(
+    `SELECT m.id AS mid, m.creator_id, k.ts AS click_ts, c.*, ${VERSIONS} FROM memberships m JOIN campaigns c ON c.id = m.campaign_id
        LEFT JOIN clicks k ON k.id = ? AND k.membership_id = m.id
       WHERE c.workspace_id = ? AND upper(m.code) = upper(?) AND m.status = 'approved' LIMIT 1`
   ).bind(clickId || '', workspaceId, code).first();
   if (!r) return {};
+  r = applyRules(r, when);
   if (r.starts_at && when.to < r.starts_at) return { reason: 'before_campaign_start' };
   if (r.ends_at && when.from > r.ends_at) return { reason: 'after_campaign_end' };
   if (r.click_ts && !clickInWindow(r.click_ts, r.window_days, when)) return { reason: 'outside_attribution_window' };
@@ -159,12 +161,13 @@ async function findByCode(env, workspaceId, code, clickId, when) {
 // Click sales: the click must fall inside the campaign dates and the order inside the attribution window.
 // An order placed after the end date still counts if its click came before the end.
 async function findByClick(env, workspaceId, clickId, when) {
-  const r = await env.DB.prepare(
-    `SELECT m.id AS mid, m.creator_id, k.ts AS click_ts, c.* FROM clicks k
+  let r = await env.DB.prepare(
+    `SELECT m.id AS mid, m.creator_id, k.ts AS click_ts, c.*, ${VERSIONS} FROM clicks k
        JOIN memberships m ON m.id = k.membership_id JOIN campaigns c ON c.id = m.campaign_id
       WHERE k.id = ? AND c.workspace_id = ? AND k.is_bot = 0 AND m.status = 'approved'`
   ).bind(clickId, workspaceId).first();
   if (!r) return {};
+  r = applyRules(r, when);
   if (r.starts_at && r.click_ts < r.starts_at) return { reason: 'before_campaign_start' };
   if (r.ends_at && r.click_ts > r.ends_at) return { reason: 'after_campaign_end' };
   if (!clickInWindow(r.click_ts, r.window_days, when)) return { reason: 'outside_attribution_window' };
@@ -186,29 +189,17 @@ export async function ingestOrder(env, workspaceId, o, source, actor) {
   const code = o.code ? String(o.code).trim().slice(0, 40) : null;
   const clickId = o.click_id ? String(o.click_id).trim().slice(0, 40) : null;
   const when = orderTime(o.ordered_at);
-  const sent = String(o.status || '').trim().toLowerCase();
-  const paid = source === 'webhook' && (sent === 'paid' || sent === 'confirmed');
+  const result = resultOf(o.status);
+  const paid = source === 'webhook' && result === 'paid';
+  const declined = result && result !== 'paid' ? { code: result, note: String(o.reason || o.note || '').trim().slice(0, 300) } : null;
 
-  const existing = await env.DB.prepare('SELECT * FROM orders WHERE workspace_id=? AND order_ref=?').bind(workspaceId, ref).first();
+  const existing = await env.DB.prepare('SELECT o.id, o.status, a.order_id AS matched, a.statement_id FROM orders o LEFT JOIN attributions a ON a.order_id=o.id WHERE o.workspace_id=? AND o.order_ref=?').bind(workspaceId, ref).first();
   if (existing) {
-    if (sent === 'refunded' && existing.status === 'awaiting') {
-      // Never confirmed, so there is nothing to reverse. Kept as a rejection the creator can see and dispute.
-      await env.DB.prepare("UPDATE orders SET status='rejected', reject_reason='Refunded or cancelled', decided_at=?, decided_by=? WHERE id=? AND status='awaiting'")
-        .bind(now(), actor?.id || source, existing.id).run();
-      await audit(env, actor, 'order.rejected', { order_ref: ref, reason: 'Refunded or cancelled' });
-      return { status: 'refunded', attributed: false };
+    // Kept with its reason, so the creator sees why and can question it once.
+    if (declined && (await declineSales(env, actor, [{ id: existing.id, ...declined }])).length) {
+      return { status: 'refunded', attributed: !!existing.statement_id, note: existing.statement_id ? 'already on a locked statement; adjust in the next statement' : undefined };
     }
-    if (paid && existing.status === 'awaiting' && await confirmSale(env, actor, existing.id, ['awaiting'])) return { status: 'confirmed', attributed: true };
-    if (sent === 'refunded' && existing.status === 'confirmed') {
-      await env.DB.prepare("UPDATE orders SET status='refunded' WHERE id=?").bind(existing.id).run();
-      const att = await env.DB.prepare('SELECT * FROM attributions WHERE order_id=?').bind(existing.id).first();
-      if (att && !att.statement_id) {
-        await env.DB.prepare('DELETE FROM attributions WHERE order_id=?').bind(existing.id).run();
-        return { status: 'refunded', attributed: false };
-      }
-      if (att) await audit(env, actor, 'order.refund_after_lock', { order_ref: ref, statement_id: att.statement_id });
-      return { status: 'refunded', attributed: !!att, note: att ? 'already on a locked statement; adjust in the next statement' : undefined };
-    }
+    if (paid && (await confirmSales(env, actor, [existing.id], ['awaiting'])).length) return { status: 'confirmed', attributed: !!existing.matched };
     return { status: 'duplicate', attributed: false };
   }
 
@@ -222,25 +213,28 @@ export async function ingestOrder(env, workspaceId, o, source, actor) {
     if (r.match) { match = r.match; method = 'click'; } else reason = reason || r.reason;
   }
 
-  const earns = match && sent !== 'refunded';
-  const status = sent === 'refunded' ? 'refunded' : earns && !paid ? 'awaiting' : 'confirmed';
+  // First reported as cancelled or returned: kept as a rejection the creator can see.
+  const status = declined ? (match ? 'rejected' : 'refunded') : match && !paid ? 'awaiting' : 'confirmed';
   const oid = rid();
   const stmts = [
-    env.DB.prepare('INSERT INTO orders (id,workspace_id,campaign_id,order_ref,code,click_id,value,status,source,ordered_at,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)')
-      .bind(oid, workspaceId, match?.id || null, ref, code, clickId, value, status, source, when.at, now()),
+    env.DB.prepare(`INSERT INTO orders (id,workspace_id,campaign_id,order_ref,code,click_id,value,status,source,ordered_at,created_at,decided_at,decided_by,reason_code,reject_reason)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+      .bind(oid, workspaceId, match?.id || null, ref, code, clickId, value, status, source, when.at, now(),
+        declined ? now() : null, declined ? actor?.id || source : null, declined?.code || null, declined?.note || null),
   ];
-  if (earns) {
+  if (match) {
     stmts.push(env.DB.prepare('INSERT INTO attributions (order_id,membership_id,campaign_id,creator_id,method,commission) VALUES (?,?,?,?,?,?)')
       .bind(oid, match.mid, match.id, match.creator_id, method, commissionFor(match, value)));
   }
   await env.DB.batch(stmts);
-  return { status: 'created', attributed: !!earns, awaiting: status === 'awaiting' || undefined, method, reason: match ? undefined : reason };
+  return { status: 'created', attributed: !!match && !declined, awaiting: status === 'awaiting' || undefined, method, reason: match ? undefined : reason };
 }
 
 // Signed webhook: POST /api/v1/orders
 // Headers: X-MA-Workspace: <workspace id>, X-MA-Signature: hex(HMAC-SHA256(webhook_secret, raw body))
 // Body: {"order_ref":"1001","value":4999,"code":"ANNA-7KQ2","click_id":"...","ordered_at":"2026-12-01T10:00:00Z","status":"paid"}
 // status "paid" confirms the sale at once, or later for an order sent before. Without it the brand confirms the sale.
+// "cancelled", "returned" or "refunded" turns it down, with an optional "reason" the creator sees.
 //   or {"orders":[...]} for up to 100 orders.
 export async function webhook(req, env) {
   if (req.method !== 'POST') return json({ error: 'POST only' }, 405);
@@ -252,16 +246,21 @@ export async function webhook(req, env) {
   if (!ws) return json({ error: 'unknown workspace' }, 401);
   const expect = await hmacHex(ws.webhook_secret, raw);
   if (!safeEqual(expect, sig)) return json({ error: 'bad signature' }, 401);
-  if (ws.status !== 'active') return json({ error: 'workspace not active' }, 403);
+  if (ws.status === 'suspended') return json({ error: 'workspace not active' }, 403);
   let body;
   try { body = JSON.parse(raw); } catch { return json({ error: 'invalid JSON' }, 400); }
   const list = Array.isArray(body.orders) ? body.orders.slice(0, 100) : [body];
+  const open = ws.status !== 'pending'; // a pending workspace can only send its test order; a paused one still reports sales
   const results = [];
-  for (const o of list) results.push({ order_ref: o.order_ref, ...(await ingestOrder(env, ws.id, o, 'webhook', { workspace_id: ws.id })) });
+  for (const o of list) {
+    const res = await siteTest(env, ws.id, o) || (open ? await ingestOrder(env, ws.id, o, 'webhook', { workspace_id: ws.id }) : { status: 'error', error: 'workspace not active' });
+    results.push({ order_ref: o?.order_ref, ...res });
+  }
+  if (!open && !results.some((x) => x.status === 'test')) return json({ error: 'workspace not active' }, 403);
   return json({ ok: true, results });
 }
 
-// CSV: order_ref,value,code,click_id,date[,status]
+// CSV: order_ref,value,code,click_id,date[,status[,note]]
 export function parseCsv(text) {
   const lines = String(text || '').replace(/\r/g, '').split('\n').filter((l) => l.trim());
   if (!lines.length) return [];
@@ -279,12 +278,13 @@ export function parseCsv(text) {
   if (!head.includes('order_ref') && !head.includes('order_id')) { head = ['order_ref', 'value', 'code', 'click_id', 'date', 'status']; start = 0; }
   const idx = (names) => names.map((n) => head.indexOf(n)).find((i) => i >= 0);
   const iRef = idx(['order_ref', 'order_id', 'mpesa_ref']), iVal = idx(['value', 'amount', 'total']), iCode = idx(['code', 'discount_code', 'coupon']);
-  const iClick = idx(['click_id', 'ma_click']), iDate = idx(['date', 'ordered_at', 'created_at']), iStatus = idx(['status']);
+  const iClick = idx(['click_id', 'ma_click']), iDate = idx(['date', 'ordered_at', 'created_at']), iStatus = idx(['status', 'result']), iNote = idx(['note', 'reason']);
   return lines.slice(start, start + 5000).map((l) => {
     const c = split(l);
     return {
       order_ref: c[iRef], value: String(c[iVal] ?? '').replace(/[^\d.]/g, ''), code: iCode >= 0 ? c[iCode] : '',
       click_id: iClick >= 0 ? c[iClick] : '', ordered_at: iDate >= 0 ? c[iDate] : '', status: iStatus >= 0 ? (c[iStatus] || '').toLowerCase() : '',
+      note: iNote >= 0 ? c[iNote] || '' : '',
     };
   });
 }

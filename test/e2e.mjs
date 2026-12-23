@@ -2,6 +2,7 @@
 import crypto from 'node:crypto';
 import http from 'node:http';
 import { execFileSync } from 'node:child_process';
+import { newClient, openCampaign } from './lib.mjs';
 
 const BASE = process.argv[2] || 'http://localhost:8787';
 const LOCAL = BASE.includes('localhost');
@@ -12,21 +13,7 @@ const NEW_ADMIN = 'first-signin@example.com';
 let fails = 0;
 const ok = (cond, msg) => { console.log(`${cond ? 'PASS' : 'FAIL'}  ${msg}`); if (!cond) fails++; };
 
-function client() {
-  const jar = {};
-  return async function req(path, { method = 'GET', form, body, headers = {}, follow = true } = {}) {
-    const h = { ...headers, Origin: BASE, Cookie: Object.entries(jar).map(([k, v]) => `${k}=${v}`).join('; ') };
-    let b = body;
-    if (form) { b = new URLSearchParams(form).toString(); h['Content-Type'] = 'application/x-www-form-urlencoded'; }
-    const r = await fetch(BASE + path, { method, headers: h, body: b, redirect: 'manual' });
-    for (const c of r.headers.getSetCookie?.() || []) { const [kv] = c.split(';'); const i = kv.indexOf('='); jar[kv.slice(0, i)] = kv.slice(i + 1); }
-    if (follow && [301, 302, 303].includes(r.status)) {
-      const loc = r.headers.get('Location');
-      if (loc.startsWith('/') || loc.startsWith(BASE)) return req(loc.replace(BASE, ''), {});
-    }
-    return { status: r.status, loc: r.headers.get('Location'), text: await r.text() };
-  };
-}
+const client = () => newClient(BASE);
 
 const tag = Date.now().toString(36);
 const brand = client(), creator = client(), creator2 = client(), admin = client(), anon = client();
@@ -59,7 +46,9 @@ ok(r.text.includes('Attribution dashboard') && r.text.includes('waiting for Mind
 
 // Campaign
 r = await brand('/brand/campaigns', { method: 'POST', form: { name: 'Black Friday', product: 'Fridges', landing_url: 'https://example.com/bf', rule_type: 'percent', rule_value: '10', window_days: '30', code_prefix: 'BF', brief: 'Post twice', disclosure: '#ad' } });
-ok(r.text.includes('Campaign created'), 'campaign created');
+ok(r.text.includes('Campaign created') && r.text.includes('not open yet'), 'campaign created, not open yet');
+r = await openCampaign(brand, r);
+ok(r.text.includes('Campaign open'), 'campaign opens once its rules are accepted and tracking is settled');
 const joinCode = r.text.match(/Join code: <b class="mono">([A-Z0-9]+)</)?.[1];
 const campId = r.text.match(/action="\/brand\/campaigns\/(\w+)\/status"/)?.[1];
 ok(!!joinCode && !!campId, 'join code issued: ' + joinCode);
@@ -157,7 +146,7 @@ r = await brand('/brand/orders/manual', { method: 'POST', form: { order_ref: 'QK
 ok(r.text.includes('attributed by code. Confirm it'), 'manual M-Pesa ref sale attributed, waits for the brand');
 // refund before lock
 r = await brand('/brand/orders/csv', { method: 'POST', form: { text: `order_ref,value,status\nQKX123ABC,1000,refunded` } });
-ok(r.text.includes('1 refunds'), 'refund reverses unlocked commission');
+ok(r.text.includes('1 cancelled or returned'), 'refund takes the commission back');
 const orderId = (html, ref) => html.split('<tr>').find((t) => t.includes(`>${ref}<`))?.match(/\/(?:orders|sales)\/(\w+)\//)?.[1];
 r = await brand('/brand');
 ok(!r.text.includes('KES 7,000') && r.text.includes('waiting for you to confirm'), 'unconfirmed sale is not counted, dashboard asks for an answer');
@@ -174,7 +163,7 @@ async function send(orders) {
   return Object.fromEntries(JSON.parse(res.text).results.map((x) => [x.order_ref, x]));
 }
 async function ruleCampaign(name, prefix, extra) {
-  const c = await brand('/brand/campaigns', { method: 'POST', form: { name, landing_url: 'https://example.com/r', rule_type: 'flat', rule_value: '0', window_days: '7', code_prefix: prefix, ...extra } });
+  const c = await openCampaign(brand, await brand('/brand/campaigns', { method: 'POST', form: { name, landing_url: 'https://example.com/r', rule_type: 'flat', rule_value: '0', window_days: '7', code_prefix: prefix, ...extra } }));
   const id = c.text.match(/action="\/brand\/campaigns\/(\w+)\/status"/)[1];
   await creator('/creator/join', { method: 'POST', form: { code: c.text.match(/Join code: <b class="mono">([A-Z0-9]+)</)[1] } });
   const v = await brand(`/brand/campaigns/${id}`);
@@ -253,7 +242,7 @@ ok(r.text.includes('(0 attributed') && r.text.includes('1 had a creator'), 'CSV 
 // Open campaigns: a brand lists one, creators ask to join without a code
 {
   const name = 'Listed ' + tag;
-  const c = await brand('/brand/campaigns', { method: 'POST', form: { name, product: 'Kettles', landing_url: 'https://example.com/l', rule_type: 'flat', rule_value: '250', code_prefix: 'LST', brief: 'Show the kettle', starts_at: day(1), ends_at: day(5) } });
+  const c = await openCampaign(brand, await brand('/brand/campaigns', { method: 'POST', form: { name, product: 'Kettles', landing_url: 'https://example.com/l', rule_type: 'flat', rule_value: '250', code_prefix: 'LST', brief: 'Show the kettle', starts_at: day(1), ends_at: day(5) } }));
   const id = c.text.match(/action="\/brand\/campaigns\/(\w+)\/status"/)[1];
   const list = (on, who = brand) => who(`/brand/campaigns/${id}/listed`, { method: 'POST', form: { listed: on ? '1' : '0' } });
   const ask = (who, cid = id) => who(`/creator/open/${cid}`, { method: 'POST', form: {} });
@@ -265,7 +254,7 @@ ok(r.text.includes('(0 attributed') && r.text.includes('1 had a creator'), 'CSV 
   await other('/brand/signup', { method: 'POST', form: { workspace: 'Other ' + tag, kind: 'brand', name: 'Otis', email: `delivered+other${tag}@resend.dev`, password: 'supersecret123', accept: 'yes' } });
   await list(true, other);
   ok(!(await seen(creator)), 'another brand cannot list it');
-  const own = await other('/brand/campaigns', { method: 'POST', form: { name: 'Pending ' + tag, landing_url: 'https://example.com/p', rule_type: 'percent', rule_value: '5', listed: '1' } });
+  const own = await openCampaign(other, await other('/brand/campaigns', { method: 'POST', form: { name: 'Pending ' + tag, landing_url: 'https://example.com/p', rule_type: 'percent', rule_value: '5', listed: '1' } }));
   ok(own.text.includes('once Mindful Marketing approves') && !(await creator('/creator/open')).text.includes('Pending ' + tag), 'campaign of a brand waiting for approval stays hidden');
 
   ok((await list(true)).text.includes('Campaign listed'), 'brand lists the campaign');
@@ -294,7 +283,7 @@ ok(r.text.includes('(0 attributed') && r.text.includes('1 had a creator'), 'CSV 
   await brand(`/brand/campaigns/${id}/status`, { method: 'POST', form: { status: 'active' } });
   await list(false);
   ok(!(await seen(creator)) && (await creator('/creator')).text.includes('LST-ANNA-'), 'no longer listed: hidden, but its creators keep their links');
-  const past = await brand('/brand/campaigns', { method: 'POST', form: { name: 'Past ' + tag, landing_url: 'https://example.com/o', rule_type: 'flat', rule_value: '1', starts_at: day(-5), ends_at: day(-1), listed: '1' } });
+  const past = await openCampaign(brand, await brand('/brand/campaigns', { method: 'POST', form: { name: 'Past ' + tag, landing_url: 'https://example.com/o', rule_type: 'flat', rule_value: '1', starts_at: day(-5), ends_at: day(-1), listed: '1' } }));
   ok(past.text.includes('campaign has ended') && !(await creator('/creator/open')).text.includes('Past ' + tag), 'ended campaign is hidden');
 }
 
@@ -344,15 +333,15 @@ ok(r.text.includes('marked paid'), 'creator sees marked paid');
   o = await send([{ order_ref: 'S-2', status: 'paid' }]);
   ok(o['S-2'].status === 'confirmed' && !rowOf(await sales(creator), 'S-2'), 'webhook can report the payment later');
 
-  ok((await act(id['S-1'], 'reject', { note: ' ' })).text.includes('Write a reason'), 'rejection needs a reason');
+  ok((await act(id['S-1'], 'reject', { note: 'because' })).text.includes('Pick a reason'), 'rejection needs a reason from the list');
   const stranger = client();
   await stranger('/brand/signup', { method: 'POST', form: { workspace: 'Stranger ' + tag, kind: 'brand', name: 'Sam', email: `delivered+stranger${tag}@resend.dev`, password: 'supersecret123', accept: 'yes' } });
-  await act(id['S-1'], 'confirm', {}, stranger); await act(id['S-1'], 'reject', { note: 'not mine' }, stranger);
+  await act(id['S-1'], 'confirm', {}, stranger); await act(id['S-1'], 'reject', { reason: 'fake' }, stranger);
   ok((await act(id['S-1'], 'confirm', {}, creator, { follow: false })).loc.startsWith('/brand/login') && rowOf(await sales(brand), 'S-1').includes('/reject'), 'only the brand itself can answer');
 
-  ok((await act(id['S-1'], 'reject', { note: 'Never <paid>' })).text.includes('Sale rejected'), 'brand rejects with a reason');
+  ok((await act(id['S-1'], 'reject', { reason: 'cancelled', note: 'Never <paid>' })).text.includes('Sale rejected'), 'brand rejects with a reason');
   c = await sales(creator);
-  ok(rowOf(c, 'S-1').includes('Never &lt;paid&gt;') && rowOf(c, 'S-1').includes('/dispute'), 'creator sees the reason and can dispute');
+  ok(rowOf(c, 'S-1').includes('Cancelled or never paid: Never &lt;paid&gt;') && rowOf(c, 'S-1').includes('/dispute'), 'creator sees the reason and can dispute');
   const dispute = (who, sid, note) => who(`/creator/sales/${sid}/dispute`, { method: 'POST', form: { note } });
   await dispute(creator2, id['S-1'], 'let me in');
   ok(!(await sales(brand)).includes('let me in'), 'another creator cannot dispute it');
@@ -361,22 +350,22 @@ ok(r.text.includes('marked paid'), 'creator sees marked paid');
   await act(id['S-1'], 'keep', { note: 'Receipt is from May' });
   ok(rowOf(await sales(creator), 'S-1').includes('Receipt is from May') && rowOf(await sales(creator), 'S-1').includes('final') && !rowOf(await sales(creator), 'S-1').includes('/dispute'), 'the brand’s answer closes the dispute');
   ok((await act(id['S-1'], 'confirm')).text.includes('Sale confirmed') && !rowOf(await sales(creator), 'S-1'), 'brand can still confirm a rejected sale');
-  ok((await act(id['S-1'], 'reject', { note: 'changed my mind' })).text.includes('can no longer be rejected'), 'confirmed sale cannot be rejected');
+  ok((await act(id['S-1'], 'reject', { reason: 'fake', note: 'changed my mind' })).text.includes('can no longer be rejected'), 'confirmed sale cannot be rejected');
 
   await send([{ order_ref: 'S-3', status: 'refunded' }]);
-  ok(rowOf(await sales(creator), 'S-3').includes('Refunded or cancelled'), 'refund of a waiting sale shows as a rejection the creator can dispute');
+  ok(rowOf(await sales(creator), 'S-3').includes('Returned, refunded or charged back'), 'refund of a waiting sale shows as a rejection the creator can dispute');
   ok((await send([{ order_ref: 'S-3', status: 'refunded' }]))['S-3'].status === 'duplicate' && rowOf(await sales(creator), 'S-3').includes('/dispute'), 'sending the refund again does not erase it');
   r = await brand('/brand/orders/confirm', { method: 'POST', body: `id=${id['S-4']}&id=${id['S-5']}`, headers: { 'Content-Type': 'application/x-www-form-urlencoded' } });
   ok(r.text.includes('2 sales confirmed'), 'brand confirms several at once');
   ok((await generate()).text.includes('statements created') && (await sales(creator)).includes('KES 1,201'), 'statement holds only the confirmed sales: 10% of 12,010');
 
   if (LOCAL) {
-    const db = (sql) => execFileSync('npx', ['wrangler', 'd1', 'execute', 'mindaffiliate-staging', '--local', '--json', '--command', sql], { encoding: 'utf8' });
+    const db = (sql) => execFileSync('npx', ['wrangler', 'd1', 'execute', 'mindaffiliate-staging', '--local', '--json', ...(process.env.PERSIST ? ['--persist-to', process.env.PERSIST] : []), '--command', sql], { encoding: 'utf8' });
     await send([{ order_ref: 'S-old', value: 700, code }, { order_ref: 'S-new', value: 800, code }]);
     b = await sales(brand);
     const old = orderId(b, 'S-old');
     db(`UPDATE orders SET created_at=created_at-${14 * 86400e3} WHERE id='${old}'; UPDATE orders SET created_at=created_at-${13 * 86400e3} WHERE id='${orderId(b, 'S-new')}'`);
-    ok((await act(old, 'reject', { note: 'too late' })).text.includes('can no longer be rejected'), 'no rejection after 14 days');
+    ok((await act(old, 'reject', { reason: 'fake', note: 'too late' })).text.includes('can no longer be rejected'), 'no rejection after 14 days');
     await fetch(BASE + '/cdn-cgi/handler/scheduled');
     b = await sales(brand);
     ok(!rowOf(b, 'S-old').includes('/reject') && rowOf(b, 'S-old').includes('confirmed') && rowOf(b, 'S-new').includes('/reject'), 'daily run confirms sales after 14 days, not after 13');
@@ -421,7 +410,7 @@ ok(r.text.includes('marked paid'), 'creator sees marked paid');
   ok(r.text.includes('Called from the number on the account ' + tag) && r.text.includes('password_reset.completed') && r.text.includes('password_reset.failed'), 'audit log records issue, completion and failure');
   ok(!r.text.includes(first) && !r.text.includes(second), 'audit log never holds the token');
   if (LOCAL) {
-    const db = (sql) => JSON.parse(execFileSync('npx', ['wrangler', 'd1', 'execute', 'mindaffiliate-staging', '--local', '--json', '--command', sql], { encoding: 'utf8' }))[0].results;
+    const db = (sql) => JSON.parse(execFileSync('npx', ['wrangler', 'd1', 'execute', 'mindaffiliate-staging', '--local', '--json', ...(process.env.PERSIST ? ['--persist-to', process.env.PERSIST] : []), '--command', sql], { encoding: 'utf8' }))[0].results;
     const stored = JSON.stringify(db('SELECT * FROM password_resets')) + JSON.stringify(db('SELECT * FROM audit_log'));
     ok(stored.includes(crypto.createHash('sha256').update(second).digest('hex')) && !stored.includes(second), 'database holds the hash, not the token');
     const late = tokenIn(await issue(admin, 'Expiry ' + tag));
@@ -441,7 +430,7 @@ if (LOCAL) {
   const team = client(), at = (who) => `${who}${tag}@test.co.ke`;
   await team('/brand/signup', { method: 'POST', form: { workspace: 'Alerts ' + tag, kind: 'brand', name: 'Olive Owner', email: at('owner'), password: 'supersecret123', accept: 'yes' } });
   for (const role of ['marketer', 'finance']) await team('/brand/team', { method: 'POST', form: { name: role, email: at(role), role, password: 'supersecret123' } });
-  const c = await team('/brand/campaigns', { method: 'POST', form: { name: 'Easter & more', landing_url: 'https://example.com/a', rule_type: 'flat', rule_value: '5' } });
+  const c = await openCampaign(team, await team('/brand/campaigns', { method: 'POST', form: { name: 'Easter & more', landing_url: 'https://example.com/a', rule_type: 'flat', rule_value: '5' } }));
   const id = c.text.match(/action="\/brand\/campaigns\/(\w+)\/status"/)[1], join = c.text.match(/Join code: <b class="mono">([A-Z0-9]+)</)[1];
   const newCreator = async (n, name) => {
     const x = client();
@@ -539,7 +528,7 @@ r = await fetch(BASE + '/brand/campaigns', { method: 'POST', headers: { Origin: 
 ok(r.status === 403, 'cross-site POST blocked');
 
 // Admin pages
-for (const pth of ['/admin', '/admin/creators', '/admin/fraud', '/admin/audit']) {
+for (const pth of ['/admin', '/admin/creators', '/admin/checks', '/admin/fraud', '/admin/audit']) {
   r = await admin(pth); ok(r.status === 200, 'admin ' + pth);
 }
 for (const pth of ['/brand/campaigns', '/brand/orders', '/brand/statements', '/brand/team', '/creator/performance', '/creator/profile']) {

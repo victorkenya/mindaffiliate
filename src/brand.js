@@ -4,7 +4,9 @@ import {
   periodEnd, currentPeriod, hashPassword, normEmail,
 } from './lib.js';
 import { layout, copyField, kpi, table, bars, statusBadge } from './views.js';
-import { AUTO_DAYS, reviewCards, saleDecision, confirmMany } from './confirm.js';
+import { reviewCards, saleDecision, confirmMany, recordResults, resultsCard } from './confirm.js';
+import { AUTO_DAYS, VERSIONS, reasonText, parseRules, ruleFields, acceptRules, rulesCard, trackingCard, blockers, newTestClick } from './rules.js';
+import { brandRecords, recordLine } from './trust.js';
 import { ingestOrder, parseCsv, PLATFORMS, REASONS } from './track.js';
 import { alertBrand } from './alerts.js';
 
@@ -19,6 +21,7 @@ const canFinance = (u) => u.role === 'owner' || u.role === 'finance';
 function page(user, active, title, body, flash) {
   const banner = user.workspace_status === 'pending'
     ? `<div class="flash warn">Your workspace is waiting for Mindful Marketing to approve it. You can set up campaigns now; links start counting once it is approved.</div>`
+    : user.workspace_status === 'paused' ? `<div class="flash err">Mindful Marketing has paused this workspace${user.pause_reason ? `: ${esc(user.pause_reason)}` : ''}. New clicks do not count and creators cannot join. Please keep reporting and confirming sales.</div>`
     : user.workspace_status === 'suspended' ? `<div class="flash err">This workspace is suspended. Contact Mindful Marketing.</div>` : '';
   return html(layout({ title, user, nav: NAV, active, body: banner + body, flash, portal: user.workspace_name }));
 }
@@ -65,6 +68,8 @@ async function dashboard(env, user, url) {
     env.DB.prepare(`SELECT strftime('%Y-%m-%d', ts/1000, 'unixepoch') d, COUNT(*) n FROM clicks WHERE ${campFilter} AND ts>=? AND is_bot=0 AND is_duplicate=0 GROUP BY d`).bind(cv, since).all(),
   ]);
   const wait = await env.DB.prepare(`SELECT COUNT(*) n, COALESCE(SUM(a.commission),0) com FROM attributions a JOIN orders o ON o.id=a.order_id WHERE a.${campFilter} AND o.status='awaiting'`).bind(cv).first();
+  const asked = await env.DB.prepare(`SELECT COUNT(*) n FROM attributions a JOIN orders o ON o.id=a.order_id WHERE a.${campFilter} AND o.status IN ('rejected','refunded') AND o.dispute_note IS NOT NULL AND o.dispute_reply IS NULL`).bind(cv).first();
+  const record = (await brandRecords(env, [W]))[W];
   const codeOnly = await env.DB.prepare(`SELECT COUNT(*) n FROM attributions a JOIN orders o ON o.id=a.order_id WHERE a.${campFilter} AND o.ordered_at>=? AND o.status='confirmed' AND a.method='code'`).bind(cv, since).first();
 
   const dayMap = Object.fromEntries(perDay.results.map((r) => [r.d, r.n]));
@@ -81,9 +86,10 @@ async function dashboard(env, user, url) {
     <div><label>Period</label><select name="d" onchange="this.form.submit()">${[7, 30, 90].map((d) => `<option value="${d}" ${d === days ? 'selected' : ''}>Last ${d} days</option>`).join('')}</select></div></form>`;
 
   const onboarding = !campaigns.length
-    ? `<div class="card"><h3>Get started in three steps</h3><ol><li><a href="/brand/campaigns">Create a campaign</a> with a landing page and commission rule.</li><li>Share the campaign join link with your creators and approve them.</li><li>Add the <a href="/brand/setup">tracking snippet</a> to your site and send sales by webhook or CSV.</li></ol></div>` : '';
+    ? `<div class="card"><h3>Get started in three steps</h3><ol><li><a href="/brand/campaigns">Create a campaign</a> with a landing page and commission rule.</li><li>Accept its rules and show that sales reach us: a test order from your website, or creator codes if you sell on WhatsApp.</li><li>Open the campaign, share the join link with your creators and approve them.</li></ol></div>` : '';
 
-  const waiting = wait.n ? `<div class="flash warn">${num(wait.n)} ${wait.n === 1 ? 'sale is' : 'sales are'} waiting for you to confirm, worth ${kes(wait.com)} in commission. <a href="/brand/orders">Review sales</a></div>` : '';
+  const waiting = (wait.n ? `<div class="flash warn">${num(wait.n)} ${wait.n === 1 ? 'sale is' : 'sales are'} waiting for you to confirm, worth ${kes(wait.com)} in commission. <a href="/brand/orders">Review sales</a></div>` : '')
+    + (asked.n ? `<div class="flash warn">${num(asked.n)} ${asked.n === 1 ? 'creator questions' : 'creators question'} a sale you turned down. <a href="/brand/orders">Answer</a></div>` : '');
   const body = `<h1>Attribution dashboard</h1>${onboarding}${waiting}${filters}
   <div class="grid kpis">
     ${kpi('Valid clicks', num(tot.valid), `${num(tot.total - tot.valid)} filtered (bots/duplicates)`)}
@@ -94,6 +100,7 @@ async function dashboard(env, user, url) {
     ${kpi('Click → sale', conv, `Cost per sale ${cps}`)}
   </div>
   <div class="card" style="margin-top:16px"><h3>Valid clicks per day</h3>${bars(series)}<div class="hint">${series[0].label} to ${series[series.length - 1].label}</div></div>
+  <div class="card"><h3>Your record with creators</h3><p>${esc(recordLine(record))}</p><p class="hint">Creators see this before they join. Sales confirmed, rejected or refunded count; sales still waiting do not.</p></div>
   <div class="grid two">
     <div class="card"><h3>By creator</h3>${table([
       { label: 'Creator', get: (r) => `${esc(r.name)}<div class="hint">${esc(r.code)}${cf ? '' : ' · ' + esc(r.cname)}</div>`, raw: true },
@@ -127,9 +134,7 @@ async function campaignsList(env, user, url) {
     <div class="row"><div><label>Campaign name</label><input name="name" required maxlength="80" placeholder="Black Friday 2026"></div>
     <div><label>Product or offer</label><input name="product" maxlength="120" placeholder="Midea fridges"></div></div>
     <label>Landing page URL</label><input name="landing_url" type="url" required placeholder="https://yourshop.co.ke/black-friday">
-    <div class="row"><div><label>Commission rule</label><select name="rule_type"><option value="percent">Percent of sale value</option><option value="flat">Flat KES per confirmed sale or lead</option></select></div>
-    <div><label>Rate (% or KES)</label><input name="rule_value" type="number" step="0.01" min="0" required value="5"></div>
-    <div><label>Attribution window (days)</label><input name="window_days" type="number" min="1" max="90" value="30"></div></div>
+    ${ruleFields({ rule_type: 'percent', rule_value: 5, window_days: 30 })}
     <div class="row"><div><label>Discount code prefix</label><input name="code_prefix" maxlength="8" placeholder="BF" pattern="[A-Za-z0-9]{1,8}"></div>
     <div><label>Start date</label><input name="starts_at" type="date"></div><div><label>End date</label><input name="ends_at" type="date"></div></div>
     <label>Brief for creators</label><textarea name="brief" maxlength="3000" placeholder="Key messages, dos and don'ts, posting dates"></textarea>
@@ -137,20 +142,17 @@ async function campaignsList(env, user, url) {
     <label style="display:flex;gap:8px;align-items:center;font-weight:500"><input type="checkbox" name="leaderboard" value="1" style="width:auto"> Show a creator leaderboard for this campaign</label>
     <label style="display:flex;gap:8px;align-items:center;font-weight:500"><input type="checkbox" name="listed" value="1" style="width:auto"> List this campaign so any creator can ask to join</label>
     <p class="hint">${LISTED_HINT}</p>
-    <button>Create campaign</button></form></div>` : '';
+    <button>Create campaign</button><p class="hint">Next: accept the campaign rules and check your tracking. Creators can join once you open it.</p></form></div>` : '';
   return page(user, '/brand/campaigns', 'Campaigns', `<h1>Campaigns</h1><div class="card">${list}</div>${newForm}`, flashFrom(url));
 }
 
 async function campaignCreate(req, env, user) {
   if (!canEdit(user)) return forbidden(user);
-  if (user.workspace_status === 'suspended') return redirect('/brand/campaigns?err=' + encodeURIComponent('Workspace suspended.'));
+  if (['suspended', 'paused'].includes(user.workspace_status)) return redirect('/brand/campaigns?err=' + encodeURIComponent(`Workspace ${user.workspace_status}.`));
   const f = await form(req);
   const name = str(f, 'name', 80), landing = validUrl(str(f, 'landing_url', 1000));
   if (!name || !landing) return redirect('/brand/campaigns?err=' + encodeURIComponent('Add a name and a valid landing page URL.'));
-  const ruleType = str(f, 'rule_type') === 'flat' ? 'flat' : 'percent';
-  let ruleValue = Math.max(0, Number(str(f, 'rule_value')) || 0);
-  if (ruleType === 'percent') ruleValue = Math.min(ruleValue, 100);
-  const windowDays = Math.min(90, Math.max(1, Math.round(Number(str(f, 'window_days')) || 30)));
+  const rules = parseRules(f);
   const prefix = (str(f, 'code_prefix', 8).replace(/[^A-Za-z0-9]/g, '') || name.replace(/[^A-Za-z0-9]/g, '').slice(0, 4) || 'MA').toUpperCase();
   const d = (k) => { const v = str(f, k); const t = v ? Date.parse(v + 'T00:00:00+03:00') : NaN; return Number.isNaN(t) ? null : t; };
   const ends = d('ends_at');
@@ -158,14 +160,18 @@ async function campaignCreate(req, env, user) {
   await env.DB.prepare(
     `INSERT INTO campaigns (id,workspace_id,name,product,landing_url,rule_type,rule_value,window_days,code_prefix,join_code,brief,disclosure,leaderboard,listed,status,starts_at,ends_at,created_at)
      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`
-  ).bind(id, user.workspace_id, name, str(f, 'product', 120), landing, ruleType, ruleValue, windowDays, prefix, upperCode(6),
-    str(f, 'brief', 3000), str(f, 'disclosure', 300), f.get('leaderboard') ? 1 : 0, f.get('listed') ? 1 : 0, 'active', d('starts_at'), ends ? ends + 86400e3 - 1 : null, now()).run();
+  ).bind(id, user.workspace_id, name, str(f, 'product', 120), landing, rules.rule_type, rules.rule_value, rules.window_days, prefix, upperCode(6),
+    str(f, 'brief', 3000), str(f, 'disclosure', 300), f.get('leaderboard') ? 1 : 0, f.get('listed') ? 1 : 0, 'draft', d('starts_at'), ends ? ends + 86400e3 - 1 : null, now()).run();
   await audit(env, user, 'campaign.created', { id, name });
-  return redirect(`/brand/campaigns/${id}?ok=` + encodeURIComponent('Campaign created. Share the join link with your creators.'));
+  return redirect(`/brand/campaigns/${id}?ok=` + encodeURIComponent('Campaign created. Finish the steps below to open it.'));
 }
 
 async function getCampaign(env, user, id) {
-  return env.DB.prepare('SELECT * FROM campaigns WHERE id=? AND workspace_id=?').bind(id, user.workspace_id).first();
+  return env.DB.prepare(
+    `SELECT c.*, ${VERSIONS}, v.accepted_at, u.name AS accepted_name FROM campaigns c
+       LEFT JOIN rule_versions v ON v.id=(SELECT id FROM rule_versions WHERE campaign_id=c.id AND accepted_by IS NOT NULL ORDER BY accepted_at DESC LIMIT 1)
+       LEFT JOIN users u ON u.id=v.accepted_by WHERE c.id=? AND c.workspace_id=?`
+  ).bind(id, user.workspace_id).first();
 }
 
 async function campaignView(env, user, url, id) {
@@ -194,21 +200,26 @@ async function campaignView(env, user, url, id) {
         : m.status === 'approved' ? act(m, 'paused', 'Pause') : act(m, 'approved', m.status === 'declined' ? 'Approve' : 'Resume'), raw: true },
   ], members, 'No creators yet. Share the join link above.');
 
-  const statusForm = canEdit(user) ? `<form method="post" action="/brand/campaigns/${c.id}/status" class="inline">
+  const todo = blockers(c), draft = c.status === 'draft';
+  const openForm = `<div class="card"><h3>3. Open the campaign</h3><p class="hint">${todo.length ? `Before you open it: ${todo.join('; ')}.` : 'Everything is ready. Creators can join once you open it.'}</p>${canEdit(user) && !todo.length
+    ? `<form method="post" action="/brand/campaigns/${c.id}/status"><input type="hidden" name="status" value="active"><button>Open campaign</button></form>` : ''}</div>`;
+  const steps = `<div class="grid two">${rulesCard(c, user, canEdit(user))}<div>${trackingCard(c, canEdit(user))}${draft ? openForm : ''}</div></div>`;
+  const statusForm = canEdit(user) && !draft ? `<form method="post" action="/brand/campaigns/${c.id}/status" class="inline">
     ${c.status === 'active' ? `<input type="hidden" name="status" value="paused"><button class="sm ghost">Pause campaign</button>` : `<input type="hidden" name="status" value="active"><button class="sm">Resume campaign</button>`}</form>` : '';
   const listedNote = !c.listed ? LISTED_HINT
     : user.workspace_status !== 'active' ? 'Creators will see this campaign once Mindful Marketing approves your workspace.'
+    : draft ? 'Creators will see this campaign once you open it.'
     : c.status !== 'active' ? 'Hidden from creators while the campaign is not active.'
     : c.ends_at && c.ends_at <= now() ? 'Hidden from creators because the campaign has ended.'
     : 'Creators can find this campaign and ask to join. New requests appear below for you to approve.';
   const listForm = canEdit(user) ? `<form method="post" action="/brand/campaigns/${c.id}/listed" class="inline"><input type="hidden" name="listed" value="${c.listed ? 0 : 1}"><button class="sm${c.listed ? ' ghost' : ''}">${c.listed ? 'Stop listing' : 'List this campaign'}</button></form>` : '';
-  const body = `<p><a href="/brand/campaigns">← Campaigns</a></p><h1>${esc(c.name)} ${statusBadge(c.status)}</h1>
+  const body = `<p><a href="/brand/campaigns">← Campaigns</a></p><h1>${esc(c.name)} ${statusBadge(c.status)}</h1>${draft ? steps : ''}
   <div class="grid two">
-    <div class="card"><h3>Invite creators</h3><p class="hint">Send creators this link (or the join code). They sign up free, then you approve them here. Each gets a unique link and discount code.</p>
-      ${copyField('join', joinUrl)}<p class="hint">Join code: <b class="mono">${esc(c.join_code)}</b></p>
+    <div class="card"><h3>Invite creators</h3>${draft ? '<p class="hint">You get a join link to share once the campaign is open.</p>' : `<p class="hint">Send creators this link (or the join code). They sign up free, then you approve them here. Each gets a unique link and discount code.</p>
+      ${copyField('join', joinUrl)}<p class="hint">Join code: <b class="mono">${esc(c.join_code)}</b></p>`}
       <h3 style="margin-top:16px">Open to all creators <span class="badge ${c.listed ? '' : 'mute'}">${c.listed ? 'listed' : 'not listed'}</span></h3>
       <p class="hint">${listedNote}</p>${listForm}</div>
-    <div class="card"><h3>Rules</h3><table>
+    <div class="card"><h3>Details</h3><table>
       <tr><th>Landing page</th><td><a href="${esc(c.landing_url)}" target="_blank" rel="noopener">${esc(c.landing_url)}</a></td></tr>
       <tr><th>Commission</th><td>${c.rule_type === 'percent' ? `${c.rule_value}% of confirmed sale value` : `${kes(c.rule_value)} per confirmed sale or lead`}</td></tr>
       <tr><th>Attribution</th><td>Discount code first, for sales dated within the campaign. Otherwise the last click, for ${c.window_days} days after it</td></tr>
@@ -216,7 +227,7 @@ async function campaignView(env, user, url, id) {
       <tr><th>Leaderboard</th><td>${c.leaderboard ? 'Shown to creators' : 'Hidden'}</td></tr></table>
       <div style="margin-top:10px">${statusForm}</div></div>
   </div>
-  <div class="card"><h3>Creators (${members.length})</h3>${memberTable}</div>
+  ${draft ? '' : `<div class="card"><h3>Creators (${members.length})</h3>${memberTable}</div>${steps}`}
   ${c.brief ? `<div class="card"><h3>Brief</h3><p style="white-space:pre-wrap">${esc(c.brief)}</p><p class="hint">Disclosure: ${esc(c.disclosure)}</p></div>` : ''}`;
   return page(user, '/brand/campaigns', c.name, body, flashFrom(url));
 }
@@ -244,9 +255,39 @@ async function campaignStatus(req, env, user, cid) {
   if (!canEdit(user)) return forbidden(user);
   const f = await form(req);
   const s = ['active', 'paused', 'ended'].includes(str(f, 'status')) ? str(f, 'status') : 'paused';
-  await env.DB.prepare('UPDATE campaigns SET status=? WHERE id=? AND workspace_id=?').bind(s, cid, user.workspace_id).run();
-  await audit(env, user, 'campaign.' + s, { id: cid });
-  return redirect(`/brand/campaigns/${cid}`);
+  const c = await getCampaign(env, user, cid);
+  if (!c) return redirect('/brand/campaigns');
+  const no = (msg) => redirect(`/brand/campaigns/${c.id}?err=` + encodeURIComponent(msg));
+  if (s === 'active' && c.status !== 'active') {
+    if (['suspended', 'paused'].includes(user.workspace_status)) return no(`Your workspace is ${user.workspace_status}, so campaigns cannot be opened.`);
+    const todo = blockers(c);
+    if (todo.length) return no(`Before you open this campaign: ${todo.join('; ')}.`);
+  } else if (c.status === 'draft') return no('This campaign is not open yet.');
+  await env.DB.prepare('UPDATE campaigns SET status=? WHERE id=?').bind(s, c.id).run();
+  await audit(env, user, 'campaign.' + s, { id: c.id });
+  return redirect(`/brand/campaigns/${c.id}` + (c.status === 'draft' ? '?ok=' + encodeURIComponent('Campaign open. Share the join link with your creators.') : ''));
+}
+
+async function campaignRules(req, env, user, cid) {
+  if (!canEdit(user)) return forbidden(user);
+  const c = await getCampaign(env, user, cid);
+  if (!c) return redirect('/brand/campaigns');
+  const f = await form(req), r = parseRules(f);
+  if (str(f, 'accept') !== 'yes') return redirect(`/brand/campaigns/${c.id}?err=` + encodeURIComponent('Tick the box to accept the rules.'));
+  await acceptRules(env, user, c, r);
+  await audit(env, user, 'campaign.rules_accepted', { id: c.id, ...r });
+  return redirect(`/brand/campaigns/${c.id}?ok=` + encodeURIComponent(c.status === 'draft' ? 'Rules accepted.' : 'Rules accepted. They apply to sales made from now on.'));
+}
+
+async function campaignChannel(req, env, user, cid) {
+  if (!canEdit(user)) return forbidden(user);
+  const c = await getCampaign(env, user, cid);
+  if (!c) return redirect('/brand/campaigns');
+  const channel = str(await form(req), 'channel');
+  if (!['website', 'codes'].includes(channel) || (c.status === 'active' && c.channel)) return redirect(`/brand/campaigns/${c.id}?err=` + encodeURIComponent('Pause the campaign before you change where buyers order.'));
+  await env.DB.prepare('UPDATE campaigns SET channel=?, test_click=COALESCE(test_click,?) WHERE id=?').bind(channel, newTestClick(), c.id).run();
+  await audit(env, user, 'campaign.channel', { id: c.id, channel });
+  return redirect(`/brand/campaigns/${c.id}?ok=` + encodeURIComponent('Saved.'));
 }
 
 async function campaignListed(req, env, user, cid) {
@@ -273,13 +314,13 @@ async function ordersPage(env, user, url) {
     { label: 'Code / click', get: (o) => `<span class="mono">${esc(o.code || '')}</span>${o.click_id ? `<div class="hint mono">${esc(o.click_id)}</div>` : ''}`, raw: true },
     { label: 'Creator', get: (o) => (o.creator ? `${esc(o.creator)} <span class="badge mute">${esc(o.method)}</span>` : '<span class="muted">Not attributed</span>'), raw: true },
     { label: 'Commission', n: 1, get: (o) => (o.creator ? kes(o.commission) : '') },
-    { label: 'Status', get: (o) => statusBadge(o.status) + (o.reject_reason && o.status === 'rejected' ? `<div class="hint">${esc(o.reject_reason)}</div>` : '') + (o.statement_id ? ' <span class="badge mute">locked</span>' : ''), raw: true },
+    { label: 'Status', get: (o) => statusBadge(o.status) + (['rejected', 'refunded'].includes(o.status) ? `<div class="hint">${esc(reasonText(o))}</div>` : '') + (o.statement_id ? ' <span class="badge mute">locked</span>' : ''), raw: true },
   ], rows, 'No sales yet. Upload a CSV, add one below, or connect the webhook.');
-  const tools = canEdit(user) || canFinance(user) ? `<div class="grid two">
+  const tools = mayReview ? `${resultsCard()}<div class="grid two">
     <div class="card"><h3>Upload a CSV of orders</h3><form method="post" action="/brand/orders/csv" enctype="multipart/form-data">
       <input type="file" name="file" accept=".csv,text/csv"><label>…or paste rows</label>
       <textarea name="text" placeholder="order_ref,value,code,click_id,date,status&#10;1001,4999,BF-ANNA-7KQ2,,2026-12-01,confirmed"></textarea>
-      <p class="hint">Columns: <code>order_ref,value,code,click_id,date,status</code>. M-Pesa till references work as order_ref. Re-uploading the same order is ignored; status <code>refunded</code> reverses an unlocked commission. Sales matched to a creator wait for you to confirm them above.</p>
+      <p class="hint">Columns: <code>order_ref,value,code,click_id,date,status,note</code>. M-Pesa till references work as order_ref. Re-uploading the same order is ignored; status <code>cancelled</code> or <code>returned</code> takes the commission back, and the creator sees that and your note. Sales matched to a creator wait for you to confirm them above.</p>
       <button>Import orders</button></form></div>
     <div class="card"><h3>Add one sale</h3><form method="post" action="/brand/orders/manual">
       <label>Order ID or M-Pesa reference</label><input name="order_ref" required maxlength="120">
@@ -310,7 +351,7 @@ async function ordersCsv(req, env, user) {
   }
   await audit(env, user, 'orders.csv', counts);
   return redirect('/brand/orders?ok=' + encodeURIComponent(
-    `Imported ${counts.created} new orders (${counts.attributed} attributed to creators${counts.attributed ? ', waiting for you to confirm' : ''}). ${counts.duplicate} already existed, ${counts.refunded} refunds, ${counts.error} skipped.${counts.outside ? ` ${counts.outside} had a creator's code or click but fell outside the campaign dates or attribution window, so no commission was added.` : ''}`));
+    `Imported ${counts.created} new orders (${counts.attributed} attributed to creators${counts.attributed ? ', waiting for you to confirm' : ''}). ${counts.duplicate} already existed, ${counts.refunded} cancelled or returned, ${counts.error} skipped.${counts.outside ? ` ${counts.outside} had a creator's code or click but fell outside the campaign dates or attribution window, so no commission was added.` : ''}`));
 }
 
 async function ordersManual(req, env, user) {
@@ -388,15 +429,17 @@ export async function statementDetail(env, user, id, scope) {
   ).bind(id).first();
   if (!s || (scope.workspace_id && s.workspace_id !== scope.workspace_id) || (scope.creator_id && s.creator_id !== scope.creator_id)) return null;
   const orders = (await env.DB.prepare(
-    `SELECT o.order_ref, o.value, o.ordered_at, a.method, a.commission, c.name AS campaign FROM attributions a
+    `SELECT o.order_ref, o.value, o.ordered_at, o.status, o.reason_code, o.reject_reason, a.method, a.commission, c.name AS campaign FROM attributions a
        JOIN orders o ON o.id=a.order_id JOIN campaigns c ON c.id=a.campaign_id WHERE a.statement_id=? ORDER BY o.ordered_at`
   ).bind(id).all()).results;
+  const undone = orders.filter((o) => o.status === 'refunded');
   return { s, html: `<h1>Statement ${esc(s.period)} ${statusBadge(s.status)}</h1>
     <div class="grid kpis">${kpi('Brand', s.brand)}${kpi('Creator', s.creator)}${kpi('Amount owed', kes(s.amount))}${kpi('Orders', num(s.order_count))}</div>
     ${s.paid_at ? `<p class="hint">Marked paid by the brand on ${fmtDate(s.paid_at)}.</p>` : ''}
     ${s.dispute_note ? `<div class="flash err">Disputed: ${esc(s.dispute_note)}</div>` : ''}
+    ${undone.length ? `<div class="flash warn">${num(undone.length)} ${undone.length === 1 ? 'sale' : 'sales'} on this statement, worth ${kes(undone.reduce((n, o) => n + o.commission, 0))} in commission, ${undone.length === 1 ? 'was' : 'were'} cancelled or returned after it was locked. Brand and creator adjust this between them, for example in the next payment.</div>` : ''}
     <div class="card" style="margin-top:16px"><h3>Locked order list</h3>${table([
-      { label: 'Order', get: (o) => o.order_ref }, { label: 'Date', get: (o) => fmtDate(o.ordered_at) }, { label: 'Campaign', get: (o) => o.campaign },
+      { label: 'Order', get: (o) => `${esc(o.order_ref)}${o.status === 'refunded' ? ` ${statusBadge(o.status)}<div class="hint">${esc(reasonText(o))}</div>` : ''}`, raw: true }, { label: 'Date', get: (o) => fmtDate(o.ordered_at) }, { label: 'Campaign', get: (o) => o.campaign },
       { label: 'Matched by', get: (o) => o.method }, { label: 'Sale', n: 1, get: (o) => kes(o.value) }, { label: 'Commission', n: 1, get: (o) => kes(o.commission) },
     ], orders)}</div>` };
 }
@@ -428,16 +471,20 @@ SIG=$(printf '%s' "$BODY" | openssl dgst -sha256 -hmac "$SECRET" | cut -d' ' -f2
 curl -X POST ${esc(url.origin)}/api/v1/orders \\
   -H "Content-Type: application/json" -H "X-MA-Workspace: ${esc(ws.id)}" -H "X-MA-Signature: $SIG" -d "$BODY"</pre>
   <p class="hint">Send <code>"status":"paid"</code> only for orders the customer has already paid: they are confirmed at once. Leave the status out for unpaid, WhatsApp or cash-on-delivery orders. You confirm those on the <a href="/brand/orders">Sales</a> page, or send the same order_ref again as <code>paid</code> later. After ${AUTO_DAYS} days without an answer they are confirmed automatically.</p>
-  <p class="hint">Send <code>"status":"refunded"</code> with the same order_ref to reverse a commission. Up to 100 orders per call as <code>{"orders":[...]}</code>. Shopify and WooCommerce plugins are coming in Phase 2.</p></div>
+  <p class="hint">Send <code>"status":"cancelled"</code> or <code>"returned"</code> with the same order_ref to take a commission back. Add <code>"reason"</code> to explain it to the creator. Up to 100 orders per call as <code>{"orders":[...]}</code>. Shopify and WooCommerce plugins are coming in Phase 2.</p></div>
   <div class="card"><h3>3. WhatsApp and M-Pesa till sales</h3><p>Ask buyers for the creator's discount code before payment, and record the M-Pesa reference as the order ID. Codes are matched first, so a WhatsApp sale with a code is credited even without a click. The sale waits on the Sales page until you confirm it was paid.</p></div>`;
   return page(user, '/brand/setup', 'Tracking setup', body, flashFrom(url));
 }
 
 async function rotateSecret(env, user) {
   if (user.role !== 'owner') return forbidden(user);
-  await env.DB.prepare('UPDATE workspaces SET webhook_secret=? WHERE id=?').bind(rid(40), user.workspace_id).run();
+  // Orders signed with the old secret now fail, so earlier test orders no longer prove anything.
+  await env.DB.batch([
+    env.DB.prepare('UPDATE workspaces SET webhook_secret=? WHERE id=?').bind(rid(40), user.workspace_id),
+    env.DB.prepare('UPDATE campaigns SET test_passed_at=NULL WHERE workspace_id=?').bind(user.workspace_id),
+  ]);
   await audit(env, user, 'webhook.rotated', null);
-  return redirect('/brand/setup?ok=' + encodeURIComponent('New secret issued.'));
+  return redirect('/brand/setup?ok=' + encodeURIComponent('New secret issued. Update your shop, then send a new test order for each campaign that uses your website.'));
 }
 
 // ---------------- Team ----------------
@@ -475,11 +522,14 @@ export async function brandRoutes(req, env, user, url, ctx) {
   if (p === '/brand/campaigns' && M === 'POST') return campaignCreate(req, env, user);
   if ((m = p.match(/^\/brand\/campaigns\/(\w+)$/)) && M === 'GET') return campaignView(env, user, url, m[1]);
   if ((m = p.match(/^\/brand\/campaigns\/(\w+)\/status$/)) && M === 'POST') return campaignStatus(req, env, user, m[1]);
+  if ((m = p.match(/^\/brand\/campaigns\/(\w+)\/rules$/)) && M === 'POST') return campaignRules(req, env, user, m[1]);
+  if ((m = p.match(/^\/brand\/campaigns\/(\w+)\/channel$/)) && M === 'POST') return campaignChannel(req, env, user, m[1]);
   if ((m = p.match(/^\/brand\/campaigns\/(\w+)\/listed$/)) && M === 'POST') return campaignListed(req, env, user, m[1]);
   if ((m = p.match(/^\/brand\/campaigns\/(\w+)\/members\/(\w+)$/)) && M === 'POST') return memberUpdate(req, env, user, m[1], m[2], url, ctx);
   if (p === '/brand/orders' && M === 'GET') return ordersPage(env, user, url);
   if (p === '/brand/orders/csv' && M === 'POST') return ordersCsv(req, env, user);
   if (p === '/brand/orders/manual' && M === 'POST') return ordersManual(req, env, user);
+  if (p === '/brand/orders/results' && M === 'POST') return canEdit(user) || canFinance(user) ? recordResults(req, env, user) : forbidden(user);
   if (p === '/brand/orders/confirm' && M === 'POST') return canEdit(user) || canFinance(user) ? confirmMany(req, env, user) : forbidden(user);
   if ((m = p.match(/^\/brand\/orders\/(\w+)\/(confirm|reject|keep)$/)) && M === 'POST') return canEdit(user) || canFinance(user) ? saleDecision(req, env, user, m[1], m[2]) : forbidden(user);
   if (p === '/brand/statements' && M === 'GET') return statementsPage(env, user, url);
