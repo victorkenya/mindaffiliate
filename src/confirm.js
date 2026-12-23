@@ -1,7 +1,8 @@
 // Sale confirmation. A creator's sale waits as 'awaiting' until the brand confirms or rejects it, or the time limit
 // confirms it. Only 'confirmed' sales earn. A rejection needs a reason, and the creator can dispute it once.
+// The brand's answer to that dispute is final.
 import { now, esc, kes, num, fmtDate, kenyaDate, redirect, form, str, audit } from './lib.js';
-import { table, statusBadge, WHATSAPP_REVIEW } from './views.js';
+import { table, statusBadge } from './views.js';
 
 export const AUTO_DAYS = 14;
 const LIMIT = AUTO_DAYS * 86400e3;
@@ -74,7 +75,7 @@ export async function reviewCards(env, user, mayReview) {
   const act = (get) => (mayReview ? [{ label: '', get, raw: true }] : []);
   let out = '';
   if (disputed.length) {
-    out += `<div class="card"><h3>Disputed rejections (${disputed.length})</h3><p class="hint">The creator says these sales are real. Confirm the sale, or keep the rejection and explain why. They can then ask Mindful Marketing to review it.</p>${table([...base,
+    out += `<div class="card"><h3>Disputed rejections (${disputed.length})</h3><p class="hint">The creator says these sales are real. Check your records, then confirm the sale or keep the rejection and explain why. Your answer is final, and the creator will see it.</p>${table([...base,
       { label: 'Your reason', get: (o) => o.reject_reason }, { label: 'Creator says', get: (o) => o.dispute_note },
       ...act((o) => `${confirmForm(o.id, 'Confirm sale')} ${noteForm(o.id, 'keep', 'Keep rejected', 'Your answer to the creator', 'Keep rejected')}`),
     ], disputed)}</div>`;
@@ -102,7 +103,7 @@ export async function creatorSales(env, user, t) {
   const state = (o) => {
     if (o.status === 'awaiting') return `<div class="hint">${t.autoBy} ${kenyaDate(deadline(o))}</div>`;
     const why = `<div class="hint">${t.reason}: ${esc(o.reject_reason)}</div>`;
-    if (o.dispute_reply) return `${why}<div class="hint">${t.brandReply}: ${esc(o.dispute_reply)}</div><a href="${WHATSAPP_REVIEW(o.order_ref)}" rel="noopener">${t.askReview}</a>`;
+    if (o.dispute_reply) return `${why}<div class="hint">${t.brandReply}: ${esc(o.dispute_reply)}</div>`;
     if (o.dispute_note) return `${why}<div class="hint">${t.disputed}</div>`;
     return `${why}<details><summary>${t.dispute}</summary><form method="post" action="/creator/sales/${o.id}/dispute"><textarea name="note" rows="2" required minlength="3" maxlength="300" placeholder="${esc(t.whyWrong)}" aria-label="${esc(t.whyWrong)}"></textarea><button class="sm danger" style="margin-top:6px">${t.dispute}</button></form></details>`;
   };
@@ -133,7 +134,7 @@ export async function disputedRejections(env) {
     `SELECT o.*, a.commission, u.name AS creator, w.name AS brand FROM orders o JOIN attributions a ON a.order_id=o.id JOIN users u ON u.id=a.creator_id
        JOIN workspaces w ON w.id=o.workspace_id WHERE o.status='rejected' AND o.dispute_note IS NOT NULL ORDER BY o.decided_at DESC LIMIT 100`
   ).all()).results;
-  return `<div class="card"><h3>Disputed rejections</h3><p class="hint">Sales a brand rejected and the creator says are real. The brand answers first; either side can then ask us to review.</p>${table([
+  return `<div class="card"><h3>Disputed rejections</h3><p class="hint">Sales a brand rejected and the creator says are real. The brand decides, and its answer is final. Listed here so staff can see how brands handle disputes.</p>${table([
     { label: 'Order', get: (o) => `<span class="mono">${esc(o.order_ref)}</span><div class="hint">${esc(o.brand)} · ${esc(o.creator)}</div>`, raw: true },
     { label: 'Commission', n: 1, get: (o) => kes(o.commission) }, { label: 'Rejected', get: (o) => fmtDate(o.decided_at) },
     { label: 'Brand’s reason', get: (o) => o.reject_reason }, { label: 'Creator says', get: (o) => o.dispute_note },

@@ -359,7 +359,7 @@ ok(r.text.includes('marked paid'), 'creator sees marked paid');
   await dispute(creator, id['S-1'], 'Customer has the receipt');
   ok((await sales(brand)).includes('Customer has the receipt') && (await admin('/admin/fraud')).text.includes('Customer has the receipt'), 'brand and staff see the dispute');
   await act(id['S-1'], 'keep', { note: 'Receipt is from May' });
-  ok(rowOf(await sales(creator), 'S-1').includes('Receipt is from May') && rowOf(await sales(creator), 'S-1').includes('wa.me'), 'creator sees the answer and can ask for a review');
+  ok(rowOf(await sales(creator), 'S-1').includes('Receipt is from May') && rowOf(await sales(creator), 'S-1').includes('final') && !rowOf(await sales(creator), 'S-1').includes('/dispute'), 'the brand’s answer closes the dispute');
   ok((await act(id['S-1'], 'confirm')).text.includes('Sale confirmed') && !rowOf(await sales(creator), 'S-1'), 'brand can still confirm a rejected sale');
   ok((await act(id['S-1'], 'reject', { note: 'changed my mind' })).text.includes('can no longer be rejected'), 'confirmed sale cannot be rejected');
 

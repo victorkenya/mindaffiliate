@@ -85,8 +85,6 @@ export const WHATSAPP = 'https://wa.me/254720430434?text=' + encodeURIComponent(
 
 export const WHATSAPP_RESET = 'https://wa.me/254720430434?text=' + encodeURIComponent('Hi Mindful Marketing, I forgot my MindAffiliate password.');
 
-export const WHATSAPP_REVIEW = (ref) => 'https://wa.me/254720430434?text=' + encodeURIComponent(`Hi Mindful Marketing, please review a rejected sale on MindAffiliate. Order: ${ref}`);
-
 const PUBLIC_NAV = [['/#how', 'How it works'], ['/#pricing', 'Pricing'], ['/signin', 'Sign in']];
 
 export function layout({ title, user, nav = [], active = '', body, flash, lang = 'en', portal = '', head = '', wide = false, description = '' }) {
@@ -179,10 +177,9 @@ export const T = {
     declined: 'The brand did not accept your request.', inCampaign: 'You are already in this campaign. See My campaigns.',
     awaiting: 'Awaiting confirmation', unlocked: 'Confirmed, not yet on a statement', onStatements: 'on statements',
     salesReview: 'Sales awaiting confirmation or rejected',
-    salesNote: 'Brands check WhatsApp, M-Pesa and uploaded sales before you earn on them. If a brand does not answer in time, the sale is confirmed automatically.',
+    salesNote: 'Brands check WhatsApp, M-Pesa and uploaded sales before you earn on them. If a brand does not answer in time, the sale is confirmed automatically. The brand has the final say on each sale.',
     noReview: 'No sales are waiting or rejected.', autoBy: 'Confirmed automatically after', reason: 'Reason',
-    whyWrong: 'Why is this rejection wrong?', disputed: 'You disputed this. Waiting for the brand.', brandReply: 'The brand kept the rejection',
-    askReview: 'Ask Mindful Marketing to review',
+    whyWrong: 'Why is this rejection wrong?', disputed: 'You disputed this. Waiting for the brand.', brandReply: 'The brand checked again and kept the rejection. This is final',
   },
   sw: {
     campaigns: 'Kampeni zangu', performance: 'Matokeo', earnings: 'Mapato unayodai', profile: 'Wasifu',
@@ -200,9 +197,8 @@ export const T = {
     declined: 'Chapa haikukubali ombi lako.', inCampaign: 'Tayari uko kwenye kampeni hii. Tazama Kampeni zangu.',
     awaiting: 'Yanasubiri uthibitisho', unlocked: 'Imethibitishwa, bado haiko kwenye taarifa', onStatements: 'kwenye taarifa',
     salesReview: 'Mauzo yanayosubiri uthibitisho au yaliyokataliwa',
-    salesNote: 'Chapa hukagua mauzo ya WhatsApp, M-Pesa na yaliyopakiwa kabla ya kupata kamisheni. Chapa isipojibu kwa wakati, mauzo huthibitishwa yenyewe.',
+    salesNote: 'Chapa hukagua mauzo ya WhatsApp, M-Pesa na yaliyopakiwa kabla ya kupata kamisheni. Chapa isipojibu kwa wakati, mauzo huthibitishwa yenyewe. Chapa ndiyo yenye uamuzi wa mwisho kwa kila mauzo.',
     noReview: 'Hakuna mauzo yanayosubiri au yaliyokataliwa.', autoBy: 'Yatathibitishwa yenyewe baada ya', reason: 'Sababu',
-    whyWrong: 'Kwa nini kukataliwa huku si sahihi?', disputed: 'Umepinga uamuzi huu. Subiri jibu la chapa.', brandReply: 'Chapa haikubadilisha uamuzi',
-    askReview: 'Omba Mindful Marketing ikague',
+    whyWrong: 'Kwa nini kukataliwa huku si sahihi?', disputed: 'Umepinga uamuzi huu. Subiri jibu la chapa.', brandReply: 'Chapa imekagua tena na haikubadilisha uamuzi. Huu ni uamuzi wa mwisho',
   },
 };
