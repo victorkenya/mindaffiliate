@@ -8,6 +8,7 @@ import { reviewCards, saleDecision, confirmMany, recordResults, resultsCard } fr
 import { AUTO_DAYS, VERSIONS, reasonText, parseRules, ruleFields, acceptRules, rulesCard, trackingCard, blockers, newTestClick } from './rules.js';
 import { brandRecords, recordLine } from './trust.js';
 import { ingestOrder, parseCsv, PLATFORMS, REASONS } from './track.js';
+import { closingBadge, closingCreators } from './closing.js';
 import { alertBrand } from './alerts.js';
 
 const NAV = [
@@ -178,7 +179,7 @@ async function campaignView(env, user, url, id) {
   const c = await getCampaign(env, user, id);
   if (!c) return page(user, '/brand/campaigns', 'Not found', '<div class="card"><h1>Campaign not found</h1></div>');
   const members = (await env.DB.prepare(
-    `SELECT m.*, u.name, u.phone, u.email, cr.county, cr.niche, cr.tiktok,
+    `SELECT m.*, u.name, u.phone, u.email, u.delete_at, u.deleted_at, cr.county, cr.niche, cr.tiktok,
         (SELECT COUNT(*) FROM clicks k WHERE k.membership_id=m.id AND k.is_bot=0 AND k.is_duplicate=0) clicks,
         (SELECT COUNT(*) FROM clicks k WHERE k.membership_id=m.id AND (k.is_bot=1 OR k.is_duplicate=1)) flagged,
         (SELECT COUNT(*) FROM attributions a JOIN orders o ON o.id=a.order_id WHERE a.membership_id=m.id AND o.status='confirmed') sales,
@@ -191,12 +192,12 @@ async function campaignView(env, user, url, id) {
   const act = (m, to, label, cls = 'ghost') => canEdit(user)
     ? `<form class="inline" method="post" action="/brand/campaigns/${c.id}/members/${m.id}"><input type="hidden" name="status" value="${to}"><button class="sm ${cls}">${label}</button></form>` : '';
   const memberTable = table([
-    { label: 'Creator', get: (m) => `${esc(m.name)}<div class="hint">${esc([m.phone || m.email, m.county, m.niche, m.tiktok].filter(Boolean).join(' · '))}</div>`, raw: true },
+    { label: 'Creator', get: (m) => `${esc(m.name)}${closingBadge(m)}<div class="hint">${esc([m.phone || m.email, m.county, m.niche, m.tiktok].filter(Boolean).join(' · '))}</div>`, raw: true },
     { label: 'Link and code', get: (m) => `<span class="mono">${esc(base)}/${esc(m.slug)}</span><div class="hint mono">${esc(m.code)}</div>`, raw: true },
     { label: 'Clicks', n: 1, get: (m) => `${num(m.clicks)}${m.flagged ? `<div class="hint">${num(m.flagged)} flagged</div>` : ''}`, raw: true },
     { label: 'Sales', n: 1, get: (m) => num(m.sales) }, { label: 'Commission', n: 1, get: (m) => kes(m.com) },
     { label: 'Status', get: (m) => statusBadge(m.status), raw: true },
-    { label: '', get: (m) => m.status === 'pending' ? act(m, 'approved', 'Approve', '') + ' ' + act(m, 'removed', 'Decline', 'ghost')
+    { label: '', get: (m) => m.delete_at ? '' : m.status === 'pending' ? act(m, 'approved', 'Approve', '') + ' ' + act(m, 'removed', 'Decline', 'ghost')
         : m.status === 'approved' ? act(m, 'paused', 'Pause') : act(m, 'approved', m.status === 'declined' ? 'Approve' : 'Resume'), raw: true },
   ], members, 'No creators yet. Share the join link above.');
 
@@ -391,7 +392,7 @@ async function statementsPage(env, user, url) {
     <button>Generate statements</button></form></div>` : '';
   const body = `<h1>Creator statements</h1><div class="grid kpis">${kpi('Outstanding to creators', kes(owed))}${kpi('Statements', num(rows.length))}</div>
     <div class="flash warn" style="margin-top:16px">You pay creators directly (M-Pesa, bank). MindAffiliate never moves money; “Mark paid” records that you did.</div>
-    ${gen}<div class="card"><h3>Statements</h3>${t}</div>`;
+    ${await closingCreators(env, user.workspace_id)}${gen}<div class="card"><h3>Statements</h3>${t}</div>`;
   return page(user, '/brand/statements', 'Statements', body, flashFrom(url));
 }
 
