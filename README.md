@@ -46,6 +46,7 @@ Worker settings: vars `ENV_NAME`, `GO_BASE`, `ADMIN_EMAILS`, `TURNSTILE_SITEKEY`
 - **Creator portal** (mobile-first, English / Kiswahili): join by code or link, links per platform, discount code, QR code, brief, performance by platform and campaign, leaderboards, earnings owed, statements, disputes, profile.
 - **Admin console**: approve / suspend workspaces and set plans, creator list, fraud review (bot and duplicate-click patterns, code leakage), audit log.
 - **Tracking**: short links on go. (302 with `ma_click`, `ma_code` and UTMs), bot and duplicate-click flags, site snippet `/t.js` (stores the click for the campaign's attribution window, passed as `ma_days`, auto-tracks WhatsApp and call taps, fills hidden `ma_click` / `ma_code` form fields), intent endpoint `/e`, webhook `/api/v1/orders` (HMAC-SHA256 signed).
+- **Repeat clicks**: the same browser on the same connection opening the same link again within 30 minutes. Bots and link previews are flagged separately and never make a real click a repeat. Devices sharing a connection count separately when their browsers identify themselves differently; two identical phones on one Wi-Fi still count once.
 - **Attribution**: discount code first, then click ID. A code sale must be dated inside the campaign dates, and if the order also carries that creator's click, the click must be inside the attribution window. A click sale needs a click inside the campaign dates and an order inside the window, so an order after the end date still counts if its click came before it. Dates without a time zone are read as Kenyan time, and `DD/MM/YYYY` as day first. Orders ruled out are saved without commission, and the webhook returns a `reason`. Pending or suspended workspaces' links still redirect but are not counted.
 
 ## Password reset
@@ -78,6 +79,9 @@ With a Cloudflare API token (Workers Scripts Edit, D1 Edit) and the real `databa
 npx wrangler deploy                    # staging
 npx wrangler deploy --env production   # production: only after Victor approves
 ```
+
+Databases created before `clicks.visitor_hash` existed need it added **before** this code is deployed, or no clicks are saved:
+`ALTER TABLE clicks ADD COLUMN visitor_hash TEXT;` (the older code ignores the column, so rolling back is safe).
 
 Secrets are already set on both Workers; `wrangler deploy` keeps them.
 
