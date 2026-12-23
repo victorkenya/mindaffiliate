@@ -1,6 +1,6 @@
 // Brand portal (brand_user login). Every query is scoped to the user's workspace.
 import {
-  rid, now, esc, kes, num, fmtDate, html, redirect, form, str, validUrl, upperCode, audit,
+  rid, now, esc, kes, num, fmtDate, kenyaDate, html, redirect, form, str, validUrl, upperCode, audit,
   periodEnd, currentPeriod, hashPassword, normEmail,
 } from './lib.js';
 import { layout, copyField, kpi, table, bars, statusBadge } from './views.js';
@@ -105,6 +105,8 @@ async function dashboard(env, user, url) {
 }
 
 // ---------------- Campaigns ----------------
+const LISTED_HINT = 'Signed-in creators see your brand name, the campaign name, product, commission, dates, brief and disclosure rule. You still approve each creator. Leave it off to invite creators only by link or code.';
+
 async function campaignsList(env, user, url) {
   const rows = (await env.DB.prepare(
     `SELECT c.*, (SELECT COUNT(*) FROM memberships m WHERE m.campaign_id=c.id AND m.status='approved') creators,
@@ -129,6 +131,8 @@ async function campaignsList(env, user, url) {
     <label>Brief for creators</label><textarea name="brief" maxlength="3000" placeholder="Key messages, dos and don'ts, posting dates"></textarea>
     <label>Disclosure rule</label><input name="disclosure" maxlength="300" value="Tag every post #ad or #sponsored and say you earn a commission.">
     <label style="display:flex;gap:8px;align-items:center;font-weight:500"><input type="checkbox" name="leaderboard" value="1" style="width:auto"> Show a creator leaderboard for this campaign</label>
+    <label style="display:flex;gap:8px;align-items:center;font-weight:500"><input type="checkbox" name="listed" value="1" style="width:auto"> List this campaign so any creator can ask to join</label>
+    <p class="hint">${LISTED_HINT}</p>
     <button>Create campaign</button></form></div>` : '';
   return page(user, '/brand/campaigns', 'Campaigns', `<h1>Campaigns</h1><div class="card">${list}</div>${newForm}`, flashFrom(url));
 }
@@ -148,10 +152,10 @@ async function campaignCreate(req, env, user) {
   const ends = d('ends_at');
   const id = rid();
   await env.DB.prepare(
-    `INSERT INTO campaigns (id,workspace_id,name,product,landing_url,rule_type,rule_value,window_days,code_prefix,join_code,brief,disclosure,leaderboard,status,starts_at,ends_at,created_at)
-     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`
+    `INSERT INTO campaigns (id,workspace_id,name,product,landing_url,rule_type,rule_value,window_days,code_prefix,join_code,brief,disclosure,leaderboard,listed,status,starts_at,ends_at,created_at)
+     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`
   ).bind(id, user.workspace_id, name, str(f, 'product', 120), landing, ruleType, ruleValue, windowDays, prefix, upperCode(6),
-    str(f, 'brief', 3000), str(f, 'disclosure', 300), f.get('leaderboard') ? 1 : 0, 'active', d('starts_at'), ends ? ends + 86400e3 - 1 : null, now()).run();
+    str(f, 'brief', 3000), str(f, 'disclosure', 300), f.get('leaderboard') ? 1 : 0, f.get('listed') ? 1 : 0, 'active', d('starts_at'), ends ? ends + 86400e3 - 1 : null, now()).run();
   await audit(env, user, 'campaign.created', { id, name });
   return redirect(`/brand/campaigns/${id}?ok=` + encodeURIComponent('Campaign created. Share the join link with your creators.'));
 }
@@ -170,7 +174,7 @@ async function campaignView(env, user, url, id) {
         (SELECT COUNT(*) FROM attributions a JOIN orders o ON o.id=a.order_id WHERE a.membership_id=m.id AND o.status='confirmed') sales,
         (SELECT COALESCE(SUM(a.commission),0) FROM attributions a JOIN orders o ON o.id=a.order_id WHERE a.membership_id=m.id AND o.status='confirmed') com
        FROM memberships m JOIN users u ON u.id=m.creator_id LEFT JOIN creators cr ON cr.user_id=m.creator_id
-      WHERE m.campaign_id=? ORDER BY m.status='pending' DESC, sales DESC, m.created_at`
+      WHERE m.campaign_id=? ORDER BY m.status='pending' DESC, m.status='declined', sales DESC, m.created_at`
   ).bind(c.id).all()).results;
   const joinUrl = `${url.origin}/creator/join/${c.join_code}`;
   const base = goBase(env, url);
@@ -183,20 +187,28 @@ async function campaignView(env, user, url, id) {
     { label: 'Sales', n: 1, get: (m) => num(m.sales) }, { label: 'Commission', n: 1, get: (m) => kes(m.com) },
     { label: 'Status', get: (m) => statusBadge(m.status), raw: true },
     { label: '', get: (m) => m.status === 'pending' ? act(m, 'approved', 'Approve', '') + ' ' + act(m, 'removed', 'Decline', 'ghost')
-        : m.status === 'approved' ? act(m, 'paused', 'Pause') : act(m, 'approved', 'Resume'), raw: true },
+        : m.status === 'approved' ? act(m, 'paused', 'Pause') : act(m, 'approved', m.status === 'declined' ? 'Approve' : 'Resume'), raw: true },
   ], members, 'No creators yet. Share the join link above.');
 
   const statusForm = canEdit(user) ? `<form method="post" action="/brand/campaigns/${c.id}/status" class="inline">
     ${c.status === 'active' ? `<input type="hidden" name="status" value="paused"><button class="sm ghost">Pause campaign</button>` : `<input type="hidden" name="status" value="active"><button class="sm">Resume campaign</button>`}</form>` : '';
+  const listedNote = !c.listed ? LISTED_HINT
+    : user.workspace_status !== 'active' ? 'Creators will see this campaign once Mindful Marketing approves your workspace.'
+    : c.status !== 'active' ? 'Hidden from creators while the campaign is not active.'
+    : c.ends_at && c.ends_at <= now() ? 'Hidden from creators because the campaign has ended.'
+    : 'Creators can find this campaign and ask to join. New requests appear below for you to approve.';
+  const listForm = canEdit(user) ? `<form method="post" action="/brand/campaigns/${c.id}/listed" class="inline"><input type="hidden" name="listed" value="${c.listed ? 0 : 1}"><button class="sm${c.listed ? ' ghost' : ''}">${c.listed ? 'Stop listing' : 'List this campaign'}</button></form>` : '';
   const body = `<p><a href="/brand/campaigns">← Campaigns</a></p><h1>${esc(c.name)} ${statusBadge(c.status)}</h1>
   <div class="grid two">
     <div class="card"><h3>Invite creators</h3><p class="hint">Send creators this link (or the join code). They sign up free, then you approve them here. Each gets a unique link and discount code.</p>
-      ${copyField('join', joinUrl)}<p class="hint">Join code: <b class="mono">${esc(c.join_code)}</b></p></div>
+      ${copyField('join', joinUrl)}<p class="hint">Join code: <b class="mono">${esc(c.join_code)}</b></p>
+      <h3 style="margin-top:16px">Open to all creators <span class="badge ${c.listed ? '' : 'mute'}">${c.listed ? 'listed' : 'not listed'}</span></h3>
+      <p class="hint">${listedNote}</p>${listForm}</div>
     <div class="card"><h3>Rules</h3><table>
       <tr><th>Landing page</th><td><a href="${esc(c.landing_url)}" target="_blank" rel="noopener">${esc(c.landing_url)}</a></td></tr>
       <tr><th>Commission</th><td>${c.rule_type === 'percent' ? `${c.rule_value}% of confirmed sale value` : `${kes(c.rule_value)} per confirmed sale or lead`}</td></tr>
       <tr><th>Attribution</th><td>Discount code first, for sales dated within the campaign. Otherwise the last click, for ${c.window_days} days after it</td></tr>
-      <tr><th>Dates</th><td>${c.starts_at ? fmtDate(c.starts_at) : 'Now'} → ${c.ends_at ? fmtDate(c.ends_at) : 'open'}</td></tr>
+      <tr><th>Dates</th><td>${c.starts_at ? kenyaDate(c.starts_at) : 'Now'} → ${c.ends_at ? kenyaDate(c.ends_at) : 'open'}</td></tr>
       <tr><th>Leaderboard</th><td>${c.leaderboard ? 'Shown to creators' : 'Hidden'}</td></tr></table>
       <div style="margin-top:10px">${statusForm}</div></div>
   </div>
@@ -212,9 +224,8 @@ async function memberUpdate(req, env, user, cid, mid) {
   const f = await form(req);
   const s = str(f, 'status');
   if (s === 'removed') {
-    const used = await env.DB.prepare('SELECT 1 FROM clicks WHERE membership_id=?1 UNION ALL SELECT 1 FROM attributions WHERE membership_id=?1 LIMIT 1').bind(mid).first();
-    if (used) await env.DB.prepare("UPDATE memberships SET status='paused' WHERE id=? AND campaign_id=?").bind(mid, c.id).run();
-    else await env.DB.prepare('DELETE FROM memberships WHERE id=? AND campaign_id=?').bind(mid, c.id).run();
+    // Kept, not deleted, so a declined creator sees the answer and cannot ask again and again.
+    await env.DB.prepare("UPDATE memberships SET status='declined' WHERE id=? AND campaign_id=? AND status='pending'").bind(mid, c.id).run();
   } else if (['approved', 'paused'].includes(s)) {
     await env.DB.prepare('UPDATE memberships SET status=? WHERE id=? AND campaign_id=?').bind(s, mid, c.id).run();
   }
@@ -229,6 +240,16 @@ async function campaignStatus(req, env, user, cid) {
   await env.DB.prepare('UPDATE campaigns SET status=? WHERE id=? AND workspace_id=?').bind(s, cid, user.workspace_id).run();
   await audit(env, user, 'campaign.' + s, { id: cid });
   return redirect(`/brand/campaigns/${cid}`);
+}
+
+async function campaignListed(req, env, user, cid) {
+  if (!canEdit(user)) return forbidden(user);
+  const c = await getCampaign(env, user, cid);
+  if (!c) return redirect('/brand/campaigns');
+  const listed = str(await form(req), 'listed') === '1' ? 1 : 0;
+  await env.DB.prepare('UPDATE campaigns SET listed=? WHERE id=?').bind(listed, c.id).run();
+  await audit(env, user, listed ? 'campaign.listed' : 'campaign.unlisted', { id: c.id });
+  return redirect(`/brand/campaigns/${c.id}?ok=` + encodeURIComponent(listed ? 'Campaign listed for all creators.' : 'Campaign is no longer listed. Creators already in it are not affected.'));
 }
 
 // ---------------- Sales / orders ----------------
@@ -445,6 +466,7 @@ export async function brandRoutes(req, env, user, url) {
   if (p === '/brand/campaigns' && M === 'POST') return campaignCreate(req, env, user);
   if ((m = p.match(/^\/brand\/campaigns\/(\w+)$/)) && M === 'GET') return campaignView(env, user, url, m[1]);
   if ((m = p.match(/^\/brand\/campaigns\/(\w+)\/status$/)) && M === 'POST') return campaignStatus(req, env, user, m[1]);
+  if ((m = p.match(/^\/brand\/campaigns\/(\w+)\/listed$/)) && M === 'POST') return campaignListed(req, env, user, m[1]);
   if ((m = p.match(/^\/brand\/campaigns\/(\w+)\/members\/(\w+)$/)) && M === 'POST') return memberUpdate(req, env, user, m[1], m[2]);
   if (p === '/brand/orders' && M === 'GET') return ordersPage(env, user, url);
   if (p === '/brand/orders/csv' && M === 'POST') return ordersCsv(req, env, user);

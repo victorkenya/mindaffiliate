@@ -43,6 +43,11 @@ export function fmtDate(ts) {
   return new Date(ts).toISOString().slice(0, 10);
 }
 
+// Campaign dates are Kenyan calendar days: the start is stored as midnight in Nairobi, still the day before in UTC.
+export function kenyaDate(ts) {
+  return ts ? fmtDate(ts + 3 * 3600e3) : '';
+}
+
 const enc = new TextEncoder();
 
 function hex(buf) {

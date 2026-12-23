@@ -33,7 +33,7 @@ ${grid(['Who', 'What', 'Is it required?'], [
     ['Brand and agency users', 'Name, work email, password (stored only as a hash), role, workspace name', 'Yes, to open an account'],
     ['Creators', 'Name, a phone number or email, password (stored only as a hash), language', 'Yes, to open an account'],
     ['Creators', 'County, niche, social media handles', 'No'],
-    ['People who tap a creator’s link', 'Time, platform, device type, country, a click ID, and a scrambled (salted and hashed) form of the IP address. We do not store the IP address itself', 'Collected automatically when a live link is used'],
+    ['People who tap a creator’s link', 'Time, platform, device type, country, a click ID, and two scrambled (salted and hashed) codes: one made from the IP address, and one from the IP address together with the browser details the device sends. We do not store the IP address or the full browser details themselves', 'Collected automatically when a live link is used'],
     ['Shoppers on a brand’s site', 'The click ID, and whether WhatsApp, call, cart or enquiry buttons were tapped after that click', 'Collected if the brand uses our site code'],
     ['Sales sent to us by brands', 'Order or M-Pesa reference, amount, date, discount code, click ID, status', 'The brand decides to send it. Brands must not send us shoppers’ names, phone numbers or card details'],
     ['All account users', 'Records of important actions, such as approvals and statement changes', 'Yes, for security and dispute handling'],
@@ -44,7 +44,7 @@ ${grid(['Who', 'What', 'Is it required?'], [
 ${grid(['Purpose', 'Legal basis (Data Protection Act, section 30)'], [
     ['Run accounts, campaigns, links, codes and statements', 'Performing our contract with you'],
     ['Match sales to creators and calculate commission', 'Contract with creators and brands; our and the brand’s legitimate interest in accurate tracking'],
-    ['Spot bots, duplicate clicks and fraud', 'Legitimate interest in fair results'],
+    ['Spot bots, repeat clicks and fraud, using the IP address and browser details', 'Legitimate interest in fair results'],
     ['Keep records and answer lawful requests', 'Legal obligation'],
     ['Send you marketing', 'Only with your separate consent, which you can withdraw at any time'],
   ])}
@@ -81,7 +81,7 @@ ${grid(['Data', 'Kept for'], [
   ])}
 
 <h2>8. How we protect it</h2>
-<p>Connections are encrypted. Passwords and IP addresses are hashed. Each brand sees only its own workspace, and access depends on role. Sales sent automatically must carry a valid signature. Important actions are logged. If a breach creates a real risk of harm, we will tell the Data Commissioner within 72 hours of becoming aware of it, and tell affected people as soon as reasonably possible.</p>
+<p>Connections are encrypted. Passwords are hashed, and so are the IP addresses and browser details behind clicks. Each brand sees only its own workspace, and access depends on role. Sales sent automatically must carry a valid signature. Important actions are logged. If a breach creates a real risk of harm, we will tell the Data Commissioner within 72 hours of becoming aware of it, and tell affected people as soon as reasonably possible.</p>
 
 <h2>9. Your rights</h2>
 <p>You can ask to know how your data is used, see it, correct it, object to its use, have false or misleading data deleted, or receive a copy to move elsewhere. You can also ask for erasure where the law allows. It is free to object. Email ${CONTACT}; we may need to confirm it is you.</p>

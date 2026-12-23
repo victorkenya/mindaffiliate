@@ -67,6 +67,7 @@ CREATE TABLE IF NOT EXISTS campaigns (
   brief TEXT,
   disclosure TEXT,
   leaderboard INTEGER NOT NULL DEFAULT 0,
+  listed INTEGER NOT NULL DEFAULT 0,           -- 1: shown to every signed-in creator on /creator/open
   status TEXT NOT NULL DEFAULT 'active',       -- active | paused | ended
   starts_at INTEGER, ends_at INTEGER,
   created_at INTEGER NOT NULL
@@ -79,7 +80,7 @@ CREATE TABLE IF NOT EXISTS memberships (
   creator_id TEXT NOT NULL REFERENCES users(id),
   slug TEXT NOT NULL UNIQUE,
   code TEXT NOT NULL,
-  status TEXT NOT NULL DEFAULT 'pending',      -- pending | approved | paused
+  status TEXT NOT NULL DEFAULT 'pending',      -- pending | approved | paused | declined
   created_at INTEGER NOT NULL,
   UNIQUE(campaign_id, creator_id)
 );
@@ -93,6 +94,7 @@ CREATE TABLE IF NOT EXISTS clicks (
   device TEXT,
   country TEXT,
   ip_hash TEXT,
+  visitor_hash TEXT,                           -- salted hash of IP and browser, to spot repeat clicks; null before Dec 2026
   is_bot INTEGER NOT NULL DEFAULT 0,
   is_duplicate INTEGER NOT NULL DEFAULT 0,
   ts INTEGER NOT NULL
