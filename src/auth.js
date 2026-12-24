@@ -4,6 +4,7 @@ import {
   normEmail, normPhone, audit, safeEqual,
 } from './lib.js';
 import { layout, turnstile } from './views.js';
+import { welcomeBrand } from './welcome.js';
 
 const COOKIE = 'ma_sess';
 const SESSION_DAYS = 14;
@@ -97,7 +98,7 @@ export function brandSignupPage(env, err) {
   });
 }
 
-export async function brandSignup(req, env, url) {
+export async function brandSignup(req, env, url, ctx) {
   const f = await form(req);
   if (!(await turnstileOk(env, f, req))) return brandSignupPage(env, 'Please complete the bot check.');
   const email = normEmail(str(f, 'email'));
@@ -117,6 +118,7 @@ export async function brandSignup(req, env, url) {
       .bind(uid, 'brand_user', email, name, await hashPassword(pw), wid, 'owner', now()),
   ]);
   await audit(env, { id: uid, workspace_id: wid }, 'workspace.created', { name: ws, kind });
+  ctx.waitUntil(welcomeBrand(env, url.origin, { id: uid, workspace_id: wid, email, name, brand: ws, kind }));
   return startSession(env, { id: uid }, '/brand');
 }
 
