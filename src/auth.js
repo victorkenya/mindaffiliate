@@ -93,7 +93,7 @@ export function brandSignupPage(env, err) {
       <label for="f-name">Your name</label><input id="f-name" name="name" required maxlength="80">
       <label for="f-email">Work email</label><input id="f-email" name="email" type="email" required autocomplete="email">
       <label for="f-password">Password</label><input id="f-password" name="password" type="password" required minlength="10" autocomplete="new-password">
-      <p class="hint">At least 10 characters. New workspaces are reviewed by Mindful Marketing before campaigns go live.</p>`,
+      <p class="hint">At least 10 characters. We approve new brand accounts within 48 hours. Links start counting after that.</p>`,
     alt: `Already have a workspace? <a href="/brand/login">Sign in</a>`,
   });
 }
