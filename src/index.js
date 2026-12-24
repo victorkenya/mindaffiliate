@@ -78,7 +78,7 @@ export default {
     if (authRoutes[p]) {
       const [show, submit, type] = authRoutes[p];
       if (user && user.type === type) return redirect(HOME[type]);
-      return req.method === 'POST' ? submit(req, env, url) : show(env, url);
+      return req.method === 'POST' ? submit(req, env, url, ctx) : show(env, url);
     }
 
     // Creator join links work before sign-in: send to sign-up, then back.

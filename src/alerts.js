@@ -1,12 +1,9 @@
 // Emails to a brand about its creators: one when a creator asks to join, one when the brand approves them.
-import { esc, now, audit } from './lib.js';
-import { sendEmail } from './mail.js';
+import { now, audit } from './lib.js';
+import { sendEmail, letter, plain } from './mail.js';
 
 // Per workspace, for each kind of email. All mail shares one Resend quota, so a busy campaign must not block password resets.
 export const ALERTS_A_DAY = 10;
-
-// Creators choose their own name, so keep it to one short line that mail apps cannot turn into a link.
-const plain = (s) => String(s || '').replace(/[\s<>/\\]+/g, ' ').replace(/\.(?=\S)/g, '. ').trim().slice(0, 60);
 
 const COPY = {
   request: (creator, campaign) => ({
@@ -28,13 +25,7 @@ const COPY = {
 export function alertEmail(kind, creator, campaign, link) {
   const c = COPY[kind](plain(creator), plain(campaign));
   const why = 'You get this email because you manage campaigns for your brand on MindAffiliate by Mindful Marketing, Nairobi.';
-  return {
-    subject: c.subject,
-    text: `${c.lines.join('\n\n')}\n\n${c.button}:\n${link}\n\n${why}`,
-    html: `<div style="font:16px/1.5 sans-serif;color:#1d2421;max-width:480px">${c.lines.map((l) => `<p>${esc(l)}</p>`).join('')}
-<p><a href="${esc(link)}" style="display:inline-block;background:#0f6b4f;color:#fff;padding:12px 20px;border-radius:8px;text-decoration:none;font-weight:bold">${c.button}</a></p>
-<p style="color:#5d6863;font-size:13px">${why}</p></div>`,
-  };
+  return { subject: c.subject, ...letter({ lines: c.lines, button: c.button, link, why }) };
 }
 
 // Emails everyone who can approve creators. Run it with ctx.waitUntil: a failure is logged, never shown to the person who clicked.
