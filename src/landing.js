@@ -120,8 +120,8 @@ export function landing(user) {
   </picture></div>
   <div class="hero-in"><div class="hero-copy">
     <p class="eyebrow">Creator sales tracking for Kenyan brands and agencies</p>
-    <h1 id="h1">Know which creators actually drive your sales.</h1>
-    <p class="sub">Give each creator a link and a discount code. See clicks, WhatsApp taps and confirmed orders per creator, then pay them directly. MindAffiliate never holds your money.</p>
+    <h1 id="h1">Give creators a link. See who sells.</h1>
+    <p class="sub">Each creator gets a link and a discount code. MindAffiliate counts clicks and WhatsApp taps, matches your orders to creators and totals what you owe. You pay them directly.</p>
     <div class="cta-row">${primary}</div>
     ${user ? '' : `<p class="micro">Free for 3 months, then from KES 7,500/month (excl. VAT) · No commission on your sales · No card needed</p>`}
   </div></div>
