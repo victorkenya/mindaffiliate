@@ -154,10 +154,11 @@ ${list([
 ${list([
     '<b>Discount code first.</b> If an order carries an approved creator’s code and is dated within the campaign, that creator is credited, even if another creator’s link was tapped.',
     '<b>Then the click.</b> If no code applies, the order goes to the creator whose click ID it carries. The click must fall within the campaign dates, and the order within the tracking period.',
-    '<b>One credit per order.</b> An order reference counts once. Repeats are ignored.',
+    '<b>One credit per order.</b> An order reference counts once. Sending it again can report a return or add a missing code, but never earns twice.',
     '<b>Confirmation.</b> A sale matched to a creator earns commission only once it is confirmed. Orders a brand’s own system sends as already paid are confirmed at once. For all others, the brand confirms the sale, or rejects it with a reason. If it does neither within 14 days of the sale being recorded, the sale is confirmed automatically and can no longer be rejected. Only confirmed sales go on a statement.',
-    '<b>Reasons for rejecting.</b> A brand may reject a creator’s sale only because it was cancelled or never paid; returned, refunded or charged back; a duplicate; not in its order records; a test, fake or fraudulent; or ordered by the creator. Once a sale is confirmed, only a cancellation or a return can reverse it. The creator sees the reason, and can question a rejection or refund once, within 14 days.',
-    '<b>Refunds.</b> A refunded or charged-back order loses its commission. If the statement is already locked, the brand adjusts the next one.',
+    '<b>Reasons for rejecting.</b> A brand may reject a creator’s sale only because it was cancelled or never paid; returned, refunded or charged back; a duplicate; not in its order records; a test, fake or fraudulent; or ordered by the creator. Once a sale is confirmed, only a cancellation or a return can reverse it. The creator sees the reason, and can question a rejection, refund or part return once, within 14 days.',
+    '<b>Refunds.</b> An order refunded or charged back in full loses its commission. If only part of it is returned, percentage commission is worked out on what the buyer kept, and a fixed amount per sale does not change. If the statement is already locked, the brand adjusts the next one.',
+    '<b>Paused creators.</b> If a brand pauses you in a campaign, sales dated up to the pause still earn. Later sales are not credited while the pause lasts.',
     '<b>Not counted:</b> bot traffic, and orders outside the campaign’s dates or tracking period. Repeat clicks within 30 minutes are recorded but left out of click totals.',
   ], 'ol')}
 
@@ -168,7 +169,7 @@ ${list([
     'If you still disagree, either side can ask us what the system recorded. We share the clicks, codes, orders and audit log entries for that sale in writing within 10 working days.',
     'We do not rule on disputes. The brand makes the final decision on whether a sale counts. It must decide in good faith, from its own order records and the crediting rules in section 6, and it remains responsible for paying the commission it owes. Both sides keep their legal rights.',
     'Undisputed amounts must still be paid on time.',
-    '<b>Rejected or refunded sales.</b> A creator can dispute a rejection or refund once, in the portal, within 14 days of it. The brand then confirms the sale or answers within 10 working days. After that, either side can ask us for the records, as in step 3. The brand’s decision is final under step 4.',
+    '<b>Rejected or refunded sales.</b> A creator can dispute a rejection, refund or part return once, in the portal, within 14 days of it. The brand then confirms the sale or answers within 10 working days. After that, either side can ask us for the records, as in step 3. The brand’s decision is final under step 4.',
   ], 'ol')}
 
 <h2>8. Traffic that is not allowed</h2>
