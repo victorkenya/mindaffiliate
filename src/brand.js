@@ -5,7 +5,7 @@ import {
 } from './lib.js';
 import { layout, copyField, kpi, table, bars, statusBadge } from './views.js';
 import { reviewCards, saleDecision, confirmMany, recordResults, resultsCard } from './confirm.js';
-import { AUTO_DAYS, VERSIONS, reasonText, parseRules, ruleFields, acceptRules, rulesCard, trackingCard, blockers, newTestClick } from './rules.js';
+import { AUTO_DAYS, VERSIONS, CUT, isPartReturn, reasonText, parseRules, ruleFields, acceptRules, rulesCard, trackingCard, blockers, newTestClick } from './rules.js';
 import { brandRecords, recordLine } from './trust.js';
 import { ingestOrder, fixCode, PLATFORMS, REASONS } from './track.js';
 import { readOrders, skippedText } from './upload.js';
@@ -70,7 +70,7 @@ async function dashboard(env, user, url) {
     env.DB.prepare(`SELECT strftime('%Y-%m-%d', ts/1000, 'unixepoch') d, COUNT(*) n FROM clicks WHERE ${campFilter} AND ts>=? AND is_bot=0 AND is_duplicate=0 GROUP BY d`).bind(cv, since).all(),
   ]);
   const wait = await env.DB.prepare(`SELECT COUNT(*) n, COALESCE(SUM(a.commission),0) com FROM attributions a JOIN orders o ON o.id=a.order_id WHERE a.${campFilter} AND o.status='awaiting'`).bind(cv).first();
-  const asked = await env.DB.prepare(`SELECT COUNT(*) n FROM attributions a JOIN orders o ON o.id=a.order_id WHERE a.${campFilter} AND o.status IN ('rejected','refunded') AND o.dispute_note IS NOT NULL AND o.dispute_reply IS NULL`).bind(cv).first();
+  const asked = await env.DB.prepare(`SELECT COUNT(*) n FROM attributions a JOIN orders o ON o.id=a.order_id WHERE a.${campFilter} AND ${CUT()} AND o.dispute_note IS NOT NULL AND o.dispute_reply IS NULL`).bind(cv).first();
   const record = (await brandRecords(env, [W]))[W];
   const codeOnly = await env.DB.prepare(`SELECT COUNT(*) n FROM attributions a JOIN orders o ON o.id=a.order_id WHERE a.${campFilter} AND o.ordered_at>=? AND o.status='confirmed' AND a.method='code'`).bind(cv, since).first();
 
@@ -197,7 +197,7 @@ async function campaignView(env, user, url, id) {
     { label: 'Link and code', get: (m) => `<span class="mono">${esc(base)}/${esc(m.slug)}</span><div class="hint mono">${esc(m.code)}</div>`, raw: true },
     { label: 'Clicks', n: 1, get: (m) => `${num(m.clicks)}${m.flagged ? `<div class="hint">${num(m.flagged)} flagged</div>` : ''}`, raw: true },
     { label: 'Sales', n: 1, get: (m) => num(m.sales) }, { label: 'Commission', n: 1, get: (m) => kes(m.com) },
-    { label: 'Status', get: (m) => statusBadge(m.status), raw: true },
+    { label: 'Status', get: (m) => statusBadge(m.status) + (m.status === 'paused' && m.paused_at ? `<div class="hint">since ${kenyaDate(m.paused_at)}. Earlier sales still earn</div>` : ''), raw: true },
     { label: '', get: (m) => m.delete_at ? '' : m.status === 'pending' ? act(m, 'approved', 'Approve', '') + ' ' + act(m, 'removed', 'Decline', 'ghost')
         : m.status === 'approved' ? act(m, 'paused', 'Pause') : act(m, 'approved', m.status === 'declined' ? 'Approve' : 'Resume'), raw: true },
   ], members, 'No creators yet. Share the join link above.');
@@ -245,9 +245,10 @@ async function memberUpdate(req, env, user, cid, mid, url, ctx) {
     await env.DB.prepare("UPDATE memberships SET status='declined' WHERE id=? AND campaign_id=? AND status='pending'").bind(mid, c.id).run();
   } else if (['approved', 'paused'].includes(s)) {
     // Resuming a paused creator is not a new approval, so it sends no email.
-    const fresh = s === 'approved' && await env.DB.prepare("UPDATE memberships SET status='approved' WHERE id=? AND campaign_id=? AND status IN ('pending','declined') RETURNING creator_id").bind(mid, c.id).first();
+    const fresh = s === 'approved' && await env.DB.prepare("UPDATE memberships SET status='approved', paused_at=NULL WHERE id=? AND campaign_id=? AND status IN ('pending','declined') RETURNING creator_id").bind(mid, c.id).first();
     if (fresh) ctx.waitUntil(alertBrand(env, url.origin, 'approved', c.id, fresh.creator_id, user));
-    else await env.DB.prepare('UPDATE memberships SET status=? WHERE id=? AND campaign_id=?').bind(s, mid, c.id).run();
+    else if (s === 'approved') await env.DB.prepare("UPDATE memberships SET status='approved', paused_at=NULL WHERE id=? AND campaign_id=?").bind(mid, c.id).run();
+    else await env.DB.prepare("UPDATE memberships SET status='paused', paused_at=CASE WHEN status='approved' THEN ? ELSE paused_at END WHERE id=? AND campaign_id=?").bind(now(), mid, c.id).run();
   }
   await audit(env, user, 'membership.' + s, { campaign: c.id, membership: mid });
   return redirect(`/brand/campaigns/${c.id}`);
@@ -319,14 +320,14 @@ async function ordersPage(env, user, url) {
     { label: 'Code / click', get: (o) => `<span class="mono">${esc(o.code || '')}</span>${o.click_id ? `<div class="hint mono">${esc(o.click_id)}</div>` : ''}`, raw: true },
     { label: 'Creator', get: (o) => (o.creator ? `${esc(o.creator)} <span class="badge mute">${esc(o.method)}</span>` : `<span class="muted">Not attributed</span>${mayReview && o.status === 'confirmed' ? fixForm(o) : ''}`), raw: true },
     { label: 'Commission', n: 1, get: (o) => (o.creator ? kes(o.commission) : '') },
-    { label: 'Status', get: (o) => statusBadge(o.status) + (['rejected', 'refunded'].includes(o.status) ? `<div class="hint">${esc(reasonText(o))}</div>` : '') + (o.statement_id ? ' <span class="badge mute">locked</span>' : ''), raw: true },
+    { label: 'Status', get: (o) => statusBadge(o.status) + (['rejected', 'refunded'].includes(o.status) ? `<div class="hint">${esc(reasonText(o))}</div>` : isPartReturn(o) ? `<div class="hint">${kes(o.returned_value)} returned</div>` : '') + (o.statement_id ? ' <span class="badge mute">locked</span>' : ''), raw: true },
   ], rows, 'No sales yet. Upload a CSV, add one below, or connect the webhook.');
   const tools = mayReview ? `${resultsCard()}<div class="grid two">
     <div class="card"><h3>Upload a CSV of orders</h3><form method="post" action="/brand/orders/csv" enctype="multipart/form-data">
       <input type="file" name="file" accept=".csv,text/csv"><label>…or paste rows</label>
       <textarea name="text" placeholder="order_ref,value,code,click_id,date,status&#10;1001,4999,BF-ANNA-7KQ2,,2026-12-01,confirmed"></textarea>
       <label for="csv-lines">If an order has several lines</label><select id="csv-lines" name="lines"><option value="">My file has one line per order</option><option value="products">Each line is a product: add them up</option><option value="total">Each line repeats the order total: count it once</option></select>
-      <p class="hint">Columns: <code>order_ref,value,code,click_id,date,status,note</code>. M-Pesa till references work as order_ref, but do not upload an M-Pesa statement: leave out buyers’ names and phone numbers. Re-uploading the same order is ignored, unless it had no creator and now has the right code; status <code>cancelled</code> or <code>returned</code> takes the commission back, and the creator sees that and your note. Sales matched to a creator wait for you to confirm them above.</p>
+      <p class="hint">Columns: <code>order_ref,value,code,click_id,date,status,note</code>. M-Pesa till references work as order_ref, but do not upload an M-Pesa statement: leave out buyers’ names and phone numbers. Re-uploading the same order is ignored, unless it had no creator and now has the right code; status <code>cancelled</code> or <code>returned</code> takes the commission back, and the creator sees that and your note. If only part came back, give the total returned so far as the value: the creator keeps commission on the rest. Sales matched to a creator wait for you to confirm them above.</p>
       <button>Import orders</button></form></div>
     <div class="card"><h3>Add one sale</h3><form method="post" action="/brand/orders/manual">
       <label>Order ID or M-Pesa reference</label><input name="order_ref" required maxlength="120">
@@ -348,7 +349,7 @@ async function ordersCsv(req, env, user) {
   }
   const { error, orders, skipped } = readOrders(text, str(f, 'lines'));
   if (error) return redirect('/brand/orders?err=' + encodeURIComponent(error));
-  const counts = { created: 0, attributed: 0, corrected: 0, duplicate: 0, refunded: 0, error: 0, outside: 0, unknown: 0 };
+  const counts = { created: 0, attributed: 0, corrected: 0, duplicate: 0, refunded: 0, part_returned: 0, error: 0, outside: 0, unknown: 0 };
   for (const r of orders) {
     const res = await ingestOrder(env, user.workspace_id, r, 'csv', user);
     counts[res.status] = (counts[res.status] || 0) + 1;
@@ -359,9 +360,9 @@ async function ordersCsv(req, env, user) {
   }
   counts.error = skipped.length;
   await audit(env, user, 'orders.csv', counts);
-  const saved = counts.created + counts.corrected + counts.duplicate + counts.refunded;
+  const saved = counts.created + counts.corrected + counts.duplicate + counts.refunded + counts.part_returned;
   return redirect(`/brand/orders?${!skipped.length ? 'ok' : saved ? 'warn' : 'err'}=` + encodeURIComponent(
-    `Imported ${counts.created} new orders (${counts.attributed} attributed to creators${counts.attributed ? ', waiting for you to confirm' : ''}). ${counts.corrected ? `${counts.corrected} credited to a creator after a code was corrected. ` : ''}${counts.duplicate} already existed, ${counts.refunded} cancelled or returned, ${counts.error} skipped.${counts.unknown ? ` ${counts.unknown} had a code that matches no approved creator: use Fix code under Recent orders, or upload the order again with the right code.` : ''}${counts.outside ? ` ${counts.outside} had a creator's code or click but fell outside the campaign dates or attribution window, so no commission was added.` : ''} ${skippedText(skipped)}`.trim()));
+    `Imported ${counts.created} new orders (${counts.attributed} attributed to creators${counts.attributed ? ', waiting for you to confirm' : ''}). ${counts.corrected ? `${counts.corrected} credited to a creator after a code was corrected. ` : ''}${counts.duplicate} already existed, ${counts.refunded} cancelled or returned, ${counts.part_returned ? `${counts.part_returned} partly returned, ` : ''}${counts.error} skipped.${counts.unknown ? ` ${counts.unknown} had a code that matches no approved creator: use Fix code under Recent orders, or upload the order again with the right code.` : ''}${counts.outside ? ` ${counts.outside} had a creator's code or click but fell outside the campaign dates or attribution window, or came after the creator was paused, so no commission was added.` : ''} ${skippedText(skipped)}`.trim()));
 }
 
 async function ordersManual(req, env, user) {
@@ -449,17 +450,20 @@ export async function statementDetail(env, user, id, scope) {
   ).bind(id).first();
   if (!s || (scope.workspace_id && s.workspace_id !== scope.workspace_id) || (scope.creator_id && s.creator_id !== scope.creator_id)) return null;
   const orders = (await env.DB.prepare(
-    `SELECT o.order_ref, o.value, o.ordered_at, o.status, o.reason_code, o.reject_reason, a.method, a.commission, c.name AS campaign FROM attributions a
+    `SELECT o.order_ref, o.value, o.ordered_at, o.status, o.reason_code, o.reject_reason, o.returned_value, o.returned_at, a.method, a.commission, c.name AS campaign FROM attributions a
        JOIN orders o ON o.id=a.order_id JOIN campaigns c ON c.id=a.campaign_id WHERE a.statement_id=? ORDER BY o.ordered_at`
   ).bind(id).all()).results;
-  const undone = orders.filter((o) => o.status === 'refunded');
+  const undone = orders.filter((o) => o.status === 'refunded' || (isPartReturn(o) && o.returned_at > s.created_at));
+  // What the statement was locked at, against what its sales are worth now.
+  const less = Math.round((s.amount - orders.filter((o) => o.status === 'confirmed').reduce((n, o) => n + o.commission, 0)) * 100) / 100;
   return { s, html: `<h1>Statement ${esc(s.period)} ${statusBadge(s.status)}</h1>
     <div class="grid kpis">${kpi('Brand', s.brand)}${kpi('Creator', s.creator)}${kpi('Amount owed', kes(s.amount))}${kpi('Orders', num(s.order_count))}</div>
     ${s.paid_at ? `<p class="hint">Marked paid by the brand on ${fmtDate(s.paid_at)}.</p>` : ''}
     ${s.dispute_note ? `<div class="flash err">Disputed: ${esc(s.dispute_note)}</div>` : ''}
-    ${undone.length ? `<div class="flash warn">${num(undone.length)} ${undone.length === 1 ? 'sale' : 'sales'} on this statement, worth ${kes(undone.reduce((n, o) => n + o.commission, 0))} in commission, ${undone.length === 1 ? 'was' : 'were'} cancelled or returned after it was locked. Brand and creator adjust this between them, for example in the next payment.</div>` : ''}
+    ${less < 0 ? `<div class="flash warn">Commission on this statement rose by ${kes(-less)} after it was locked, because a return was taken back. Brand and creator adjust this between them, for example in the next payment.</div>` : ''}
+    ${undone.length && less > 0 ? `<div class="flash warn">${num(undone.length)} ${undone.length === 1 ? 'sale' : 'sales'} on this statement, worth ${kes(less)} in commission, ${undone.length === 1 ? 'was' : 'were'} cancelled or returned after it was locked. Brand and creator adjust this between them, for example in the next payment.</div>` : ''}
     <div class="card" style="margin-top:16px"><h3>Locked order list</h3>${table([
-      { label: 'Order', get: (o) => `${esc(o.order_ref)}${o.status === 'refunded' ? ` ${statusBadge(o.status)}<div class="hint">${esc(reasonText(o))}</div>` : ''}`, raw: true }, { label: 'Date', get: (o) => fmtDate(o.ordered_at) }, { label: 'Campaign', get: (o) => o.campaign },
+      { label: 'Order', get: (o) => `${esc(o.order_ref)}${o.status === 'refunded' ? ` ${statusBadge(o.status)}<div class="hint">${esc(reasonText(o))}</div>` : isPartReturn(o) ? `<div class="hint">${kes(o.returned_value)} returned</div>` : ''}`, raw: true }, { label: 'Date', get: (o) => fmtDate(o.ordered_at) }, { label: 'Campaign', get: (o) => o.campaign },
       { label: 'Matched by', get: (o) => o.method }, { label: 'Sale', n: 1, get: (o) => kes(o.value) }, { label: 'Commission', n: 1, get: (o) => kes(o.commission) },
     ], orders)}</div>` };
 }
@@ -491,7 +495,7 @@ SIG=$(printf '%s' "$BODY" | openssl dgst -sha256 -hmac "$SECRET" | cut -d' ' -f2
 curl -X POST ${esc(url.origin)}/api/v1/orders \\
   -H "Content-Type: application/json" -H "X-MA-Workspace: ${esc(ws.id)}" -H "X-MA-Signature: $SIG" -d "$BODY"</pre>
   <p class="hint">Send <code>"status":"paid"</code> only for orders the customer has already paid: they are confirmed at once. Leave the status out for unpaid, WhatsApp or cash-on-delivery orders. You confirm those on the <a href="/brand/orders">Sales</a> page, or send the same order_ref again as <code>paid</code> later. After ${AUTO_DAYS} days without an answer they are confirmed automatically.</p>
-  <p class="hint">Send <code>"status":"cancelled"</code> or <code>"returned"</code> with the same order_ref to take a commission back. Add <code>"reason"</code> to explain it to the creator. Up to 100 orders per call as <code>{"orders":[...]}</code>. Shopify and WooCommerce plugins are coming in Phase 2.</p></div>
+  <p class="hint">Send <code>"status":"cancelled"</code> or <code>"returned"</code> with the same order_ref to take a commission back. For a part return, send <code>"returned"</code> with the total returned so far as <code>value</code>: the creator keeps commission on the rest. Add <code>"reason"</code> to explain it to the creator. Up to 100 orders per call as <code>{"orders":[...]}</code>. Shopify and WooCommerce plugins are coming in Phase 2.</p></div>
   <div class="card"><h3>3. WhatsApp and M-Pesa till sales</h3><p>Ask buyers for the creator's discount code before payment, and record the M-Pesa reference as the order ID. Codes are matched first, so a WhatsApp sale with a code is credited even without a click. The sale waits on the Sales page until you confirm it was paid.</p></div>`;
   return page(user, '/brand/setup', 'Tracking setup', body, flashFrom(url));
 }
@@ -552,7 +556,7 @@ export async function brandRoutes(req, env, user, url, ctx) {
   if ((m = p.match(/^\/brand\/orders\/(\w+)\/code$/)) && M === 'POST') return orderCode(req, env, user, m[1]);
   if (p === '/brand/orders/results' && M === 'POST') return canEdit(user) || canFinance(user) ? recordResults(req, env, user) : forbidden(user);
   if (p === '/brand/orders/confirm' && M === 'POST') return canEdit(user) || canFinance(user) ? confirmMany(req, env, user) : forbidden(user);
-  if ((m = p.match(/^\/brand\/orders\/(\w+)\/(confirm|reject|keep)$/)) && M === 'POST') return canEdit(user) || canFinance(user) ? saleDecision(req, env, user, m[1], m[2]) : forbidden(user);
+  if ((m = p.match(/^\/brand\/orders\/(\w+)\/(confirm|reject|keep|restore)$/)) && M === 'POST') return canEdit(user) || canFinance(user) ? saleDecision(req, env, user, m[1], m[2]) : forbidden(user);
   if (p === '/brand/statements' && M === 'GET') return statementsPage(env, user, url);
   if (p === '/brand/statements' && M === 'POST') return statementsGenerate(req, env, user);
   if ((m = p.match(/^\/brand\/statements\/(\w+)$/)) && M === 'GET') {

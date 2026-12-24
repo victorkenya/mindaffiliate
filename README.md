@@ -67,6 +67,8 @@ The brand has the final say on whether a sale happened. The rules it accepted de
 - **Refused whole:** a file whose columns we do not know (the first line must name `order_ref` and `value`, or be an order itself), and M-Pesa statements, because they hold buyers' names and phone numbers.
 - **Skipped, with the line number and reason:** an amount that is missing, unclear, negative or above KES 100 million; an unclear date; a phone number as the order number or code; a code with spaces or symbols. `Ksh. 4,999` and `4999/=` are read as amounts. A one-word name in the code column cannot be told from a code. The webhook keeps the order but drops such a code, and returns an error for an unclear amount.
 - **Several lines with one order number** are skipped until the brand says what they mean: products to add up, or a repeated total to count once. Lines with different codes, or with only some returned, are always skipped.
+- **Part returns** (`src/returns.js`): an order that exists, sent again as `returned` or `refunded` with a value below its own, is a part return. The sale stands, its value drops to what the buyer kept, and percentage commission is worked out again; a fixed amount per sale does not change. The value is the **total returned so far**, so sending it twice changes nothing. No value, 0, or the whole value is a full return. Works by CSV, webhook and **Record final results**. The creator sees it and can question it once, like a refund; **Credit in full** undoes it. On a locked statement the amount stays and the statement shows the difference to settle.
+- **Paused creators** earn on sales dated up to the pause (`memberships.paused_at`), by code or click. Later sales return the reason `creator_paused`; a sale sent without a date counts as made when it is sent. After **Resume**, every sale counts again, including those made during the pause. Creators paused before this was released have no pause date and are treated as before: nothing is credited until they are resumed.
 - **Wrong code:** a sale with no creator can be given the right code with **Fix code** on the Sales page, or by uploading the order again. It then waits for the brand like a new sale, with a new 14 days, and `order.code_fixed` goes to the audit log. A sale that already has a creator is never moved this way.
 
 `node test/upload.mjs` covers all of this.
@@ -107,6 +109,7 @@ npx wrangler d1 execute mindaffiliate-staging --local --file schema.sql
 npx wrangler dev --port 8787 --local
 node test/e2e.mjs                      # end-to-end checks against localhost
 node test/upload.mjs                   # order uploads
+node test/returns.mjs                  # part returns and paused creators
 node test/safeguards.mjs http://localhost:8787   # needs its own port for emails, see below
 ```
 
@@ -143,6 +146,14 @@ ALTER TABLE campaigns ADD COLUMN test_passed_at INTEGER;
 ALTER TABLE campaigns ADD COLUMN test_note TEXT;
 ALTER TABLE orders ADD COLUMN reason_code TEXT;
 ALTER TABLE orders ADD COLUMN disputed_at INTEGER;
+```
+
+**Before the first release with part returns and pause dates**, run this once. The older code ignores the columns; the new code cannot record returns or show the Sales page without them.
+
+```sql
+ALTER TABLE orders ADD COLUMN returned_value REAL NOT NULL DEFAULT 0;
+ALTER TABLE orders ADD COLUMN returned_at INTEGER;
+ALTER TABLE memberships ADD COLUMN paused_at INTEGER;
 ```
 
 With a Cloudflare API token (Workers Scripts Edit, D1 Edit) and the real `database_id` values in `wrangler.jsonc`:

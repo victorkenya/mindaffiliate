@@ -68,7 +68,7 @@ function mergeLines(rows, mode) {
   if (differ('code') || differ('click_id')) return { error: 'the lines of this order have different codes or click IDs' };
   // Part of an order returned: there is no partial return, and taking the whole sale back would be wrong. Lines without an amount only continue the order.
   const results = new Set(rows.filter((r) => r.value !== '').map((r) => resultOf(r.status)));
-  if (results.size > 1 && [...results].some((x) => x && x !== 'paid')) return { error: 'only some lines of this order were cancelled or returned' };
+  if (results.size > 1 && [...results].some((x) => x && x !== 'paid')) return { error: 'only some lines of this order were cancelled or returned. Upload the order first, then one line with the status returned and the total amount returned' };
   const values = rows.map((r) => r.value).filter((v) => v !== '');
   if (values.length <= 1) return { order: { ...order, value: values[0] ?? '' } }; // the total is on one line only
   const amounts = values.map(parseAmount);

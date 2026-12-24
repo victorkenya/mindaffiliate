@@ -100,6 +100,7 @@ CREATE TABLE IF NOT EXISTS memberships (
   slug TEXT NOT NULL UNIQUE,
   code TEXT NOT NULL,
   status TEXT NOT NULL DEFAULT 'pending',      -- pending | approved | paused | declined
+  paused_at INTEGER,                           -- when an approved creator was paused; sales made before it still earn
   created_at INTEGER NOT NULL,
   UNIQUE(campaign_id, creator_id)
 );
@@ -138,7 +139,9 @@ CREATE TABLE IF NOT EXISTS orders (
   order_ref TEXT NOT NULL,                     -- brand's order ID or M-Pesa till reference
   code TEXT,
   click_id TEXT,
-  value REAL NOT NULL DEFAULT 0,
+  value REAL NOT NULL DEFAULT 0,               -- what the buyer kept: a part return is already taken off
+  returned_value REAL NOT NULL DEFAULT 0,      -- total returned so far while the sale stands
+  returned_at INTEGER,
   status TEXT NOT NULL DEFAULT 'confirmed',    -- awaiting | confirmed | rejected | refunded (only confirmed sales earn)
   source TEXT NOT NULL,                        -- webhook | csv | manual | pixel
   ordered_at INTEGER NOT NULL,

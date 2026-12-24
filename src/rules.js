@@ -20,6 +20,12 @@ export const SALE_REASONS = {
 // Once a sale is confirmed, only these can reverse it.
 export const REVERSALS = ['cancelled', 'returned'];
 
+// A decision that cost the creator commission, which they can question: turned down, or partly returned. `p` is the table prefix.
+export const CUT = (p = 'o.') => `(${p}status IN ('rejected','refunded') OR ${p}returned_value > 0)`;
+export const CUT_AT = (p = 'o.') => `CASE WHEN ${p}status IN ('rejected','refunded') THEN ${p}decided_at ELSE ${p}returned_at END`;
+export const isCut = (o) => ['rejected', 'refunded'].includes(o.status) || o.returned_value > 0;
+export const isPartReturn = (o) => o.returned_value > 0 && ['awaiting', 'confirmed'].includes(o.status);
+
 export const reasonText = (o, lang = 'en') => [SALE_REASONS[o.reason_code]?.[lang], o.reject_reason].filter(Boolean).join(': ');
 
 // Working days from a date, forwards or backwards, counted in Kenyan time.
@@ -56,6 +62,7 @@ export function ruleList(c, lang = 'en') {
     'Nambari ya punguzo hutangulia mbofyo: mbunifu ambaye nambari yake ilitumika ndiye anayepata mauzo.',
     `Chapa huthibitisha au hukataa kila mauzo. Isipojibu ndani ya siku ${AUTO_DAYS}, mauzo huthibitishwa yenyewe.`,
     `Mauzo yanaweza kukataliwa kwa sababu hizi tu: ${reasons}. Yakishathibitishwa, yanaweza kubatilishwa tu yakifutwa au yakirudishwa.`,
+    'Mteja akirudisha sehemu ya agizo, kamisheni ya asilimia huhesabiwa kwa alichobaki nacho. Kiasi maalum kwa kila mauzo hakibadiliki.',
     `Mbunifu anaweza kupinga uamuzi mara moja, ndani ya siku ${DISPUTE_DAYS}. Chapa hujibu ndani ya siku ${ANSWER_DAYS} za kazi, na jibu lake ni la mwisho.`,
     'Mabadiliko ya sheria hizi hutumika tu kwa mauzo yatakayofanyika baadaye.',
   ] : [
@@ -64,6 +71,7 @@ export function ruleList(c, lang = 'en') {
     'A discount code beats a click: the creator whose code was used gets the sale.',
     `The brand confirms or rejects each sale. With no answer in ${AUTO_DAYS} days, the sale is confirmed automatically.`,
     `A sale can be rejected only for these reasons: ${reasons}. Once confirmed, only a cancellation or a return can reverse it.`,
+    'If part of an order is returned, percentage commission is worked out on what the buyer kept. A fixed amount per sale does not change.',
     `A creator can question a decision once, within ${DISPUTE_DAYS} days. The brand answers within ${ANSWER_DAYS} working days, and its answer is final.`,
     'Changes to these rules apply only to sales made after the change.',
   ];

@@ -2,6 +2,7 @@
 import { rid, now, sha256, hmacHex, safeEqual, json, html, esc, audit } from './lib.js';
 import { confirmSales, declineSales, resultOf } from './confirm.js';
 import { VERSIONS, applyRules, siteTest } from './rules.js';
+import { readReturn, setReturned } from './returns.js';
 import { parseAmount, looksLikeCode, looksLikeClick, holdsPhone } from './upload.js';
 
 export const PLATFORMS = ['tiktok', 'instagram', 'x', 'whatsapp', 'youtube', 'facebook', 'qr', 'sms', 'other'];
@@ -141,6 +142,12 @@ export function orderTime(raw) {
   return { at, from: at, to: at, unclear: !!s && Number.isNaN(t) };
 }
 
+// The same range, from what was stored: a bare date is stored as midnight UTC.
+export const storedTime = (at) => orderTime(at % DAY ? new Date(at).toISOString() : new Date(at).toISOString().slice(0, 10));
+
+// A paused creator still earns on sales made up to the pause. A sale with only a date counts on the day of the pause.
+const afterPause = (r, when) => r.mstatus === 'paused' && !(r.paused_at && when.from <= r.paused_at);
+
 const clickInWindow = (clickTs, windowDays, when) => when.to >= clickTs - 3600e3 && when.from <= clickTs + windowDays * DAY;
 
 // Both finders return {match} when the creator earns, or {reason} when a rule rules them out.
@@ -148,11 +155,12 @@ const clickInWindow = (clickTs, windowDays, when) => when.to >= clickTs - 3600e3
 // own click, that click must still be inside the attribution window.
 async function findByCode(env, workspaceId, code, clickId, when) {
   let r = await env.DB.prepare(
-    `SELECT m.id AS mid, m.creator_id, k.ts AS click_ts, c.*, ${VERSIONS} FROM memberships m JOIN campaigns c ON c.id = m.campaign_id
+    `SELECT m.id AS mid, m.creator_id, m.status AS mstatus, m.paused_at, k.ts AS click_ts, c.*, ${VERSIONS} FROM memberships m JOIN campaigns c ON c.id = m.campaign_id
        LEFT JOIN clicks k ON k.id = ? AND k.membership_id = m.id
-      WHERE c.workspace_id = ? AND upper(m.code) = upper(?) AND m.status = 'approved' LIMIT 1`
+      WHERE c.workspace_id = ? AND upper(m.code) = upper(?) AND m.status IN ('approved','paused') ORDER BY m.status LIMIT 1`
   ).bind(clickId || '', workspaceId, code).first();
   if (!r) return {};
+  if (afterPause(r, when)) return { reason: 'creator_paused' };
   r = applyRules(r, when);
   if (r.starts_at && when.to < r.starts_at) return { reason: 'before_campaign_start' };
   if (r.ends_at && when.from > r.ends_at) return { reason: 'after_campaign_end' };
@@ -164,11 +172,12 @@ async function findByCode(env, workspaceId, code, clickId, when) {
 // An order placed after the end date still counts if its click came before the end.
 async function findByClick(env, workspaceId, clickId, when) {
   let r = await env.DB.prepare(
-    `SELECT m.id AS mid, m.creator_id, k.ts AS click_ts, c.*, ${VERSIONS} FROM clicks k
+    `SELECT m.id AS mid, m.creator_id, m.status AS mstatus, m.paused_at, k.ts AS click_ts, c.*, ${VERSIONS} FROM clicks k
        JOIN memberships m ON m.id = k.membership_id JOIN campaigns c ON c.id = m.campaign_id
-      WHERE k.id = ? AND c.workspace_id = ? AND k.is_bot = 0 AND m.status = 'approved'`
+      WHERE k.id = ? AND c.workspace_id = ? AND k.is_bot = 0 AND m.status IN ('approved','paused')`
   ).bind(clickId, workspaceId).first();
   if (!r) return {};
+  if (afterPause(r, when)) return { reason: 'creator_paused' };
   r = applyRules(r, when);
   if (r.starts_at && r.click_ts < r.starts_at) return { reason: 'before_campaign_start' };
   if (r.ends_at && r.click_ts > r.ends_at) return { reason: 'after_campaign_end' };
@@ -180,6 +189,7 @@ export const REASONS = {
   before_campaign_start: 'the sale is dated before the campaign started',
   after_campaign_end: 'the sale is dated after the campaign ended',
   creator_leaving: 'the creator had already asked to delete their account',
+  creator_paused: 'the sale is dated after you paused the creator',
   outside_attribution_window: "the creator's click is outside the attribution window",
 };
 
@@ -194,7 +204,7 @@ async function isLeaving(env, match, when) {
 // the brand's time to answer starts now, when the creator's sale first reached us.
 export async function fixCode(env, actor, order, code, value = order.value) {
   if (!looksLikeCode(code)) return { error: 'That is not a discount code.' };
-  const when = orderTime(order.ordered_at % DAY ? new Date(order.ordered_at).toISOString() : new Date(order.ordered_at).toISOString().slice(0, 10));
+  const when = storedTime(order.ordered_at);
   const { match, reason } = await findByCode(env, actor.workspace_id, code, order.click_id, when);
   if (!match) return { reason, codeUnknown: !reason };
   if (await isLeaving(env, match, when)) return { reason: 'creator_leaving' };
@@ -234,6 +244,14 @@ export async function ingestOrder(env, workspaceId, o, source, actor) {
 
   const existing = await env.DB.prepare('SELECT o.*, a.order_id AS matched, a.statement_id FROM orders o LEFT JOIN attributions a ON a.order_id=o.id WHERE o.workspace_id=? AND o.order_ref=?').bind(workspaceId, ref).first();
   if (existing) {
+    if (declined?.code === 'returned' && ['awaiting', 'confirmed'].includes(existing.status)) {
+      const back = readReturn(o.value, existing);
+      if (back.error) return { status: 'error', error: back.error };
+      if (back.amount && (await setReturned(env, actor, [{ id: existing.id, amount: back.amount, note: declined.note }])).length) {
+        return { status: 'part_returned', attributed: !!existing.matched, note: existing.statement_id ? 'already on a locked statement; adjust in the next statement' : undefined };
+      }
+      if (!back.full) return { status: 'duplicate', attributed: false };
+    }
     // Kept with its reason, so the creator sees why and can question it once.
     if (declined && (await declineSales(env, actor, [{ id: existing.id, ...declined }])).length) {
       return { status: 'refunded', attributed: !!existing.statement_id, note: existing.statement_id ? 'already on a locked statement; adjust in the next statement' : undefined };
@@ -241,7 +259,7 @@ export async function ingestOrder(env, workspaceId, o, source, actor) {
     if (paid && (await confirmSales(env, actor, [existing.id], ['awaiting'])).length) return { status: 'confirmed', attributed: !!existing.matched };
     if (byHand && !declined && code && !existing.matched && existing.status === 'confirmed' && code.toUpperCase() !== (existing.code || '').toUpperCase()) {
       if (!blank && amount === null) return { status: 'error', error: 'the amount is not clear' };
-      const r = await fixCode(env, actor, existing, code, blank ? existing.value : amount);
+      const r = await fixCode(env, actor, existing, code, blank ? existing.value : Math.max(0, amount - existing.returned_value));
       return r.match ? { status: 'corrected', attributed: true, awaiting: true } : { status: 'duplicate', attributed: false, reason: r.reason, code_unknown: r.codeUnknown || undefined };
     }
     return { status: 'duplicate', attributed: false };
@@ -283,7 +301,8 @@ export async function ingestOrder(env, workspaceId, o, source, actor) {
 // Headers: X-MA-Workspace: <workspace id>, X-MA-Signature: hex(HMAC-SHA256(webhook_secret, raw body))
 // Body: {"order_ref":"1001","value":4999,"code":"ANNA-7KQ2","click_id":"...","ordered_at":"2026-12-01T10:00:00Z","status":"paid"}
 // status "paid" confirms the sale at once, or later for an order sent before. Without it the brand confirms the sale.
-// "cancelled", "returned" or "refunded" turns it down, with an optional "reason" the creator sees.
+// "cancelled", "returned" or "refunded" turns it down, with an optional "reason" the creator sees. "returned" or "refunded"
+// with a "value" below the order's is a part return: the value is the total returned so far.
 //   or {"orders":[...]} for up to 100 orders.
 export async function webhook(req, env) {
   if (req.method !== 'POST') return json({ error: 'POST only' }, 405);
