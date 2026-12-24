@@ -525,7 +525,7 @@ if (LOCAL) {
   await team('/brand/signup', { method: 'POST', form: { workspace: 'Alerts ' + tag, kind: 'brand', name: 'Olive Owner', email: at('owner'), password: 'supersecret123', accept: 'yes' } });
   await settle();
   const hi = inbox[0];
-  ok(inbox.length === 1 && hi.to.join() === at('owner') && hi.subject === `Welcome to MindAffiliate, Alerts ${tag}` && hi.text.includes('/brand\n') && hi.text.includes('reviews every new workspace'), 'a new brand gets one welcome email');
+  ok(inbox.length === 1 && hi.to.join() === at('owner') && hi.subject === `Welcome to MindAffiliate, Alerts ${tag}` && hi.text.includes('/brand\n') && hi.text.includes('within 48 hours'), 'a new brand gets one welcome email');
   ok(hi?.bcc?.includes('info@mindfulmarketing.co.ke') && !hi.cc && hi.reply_to === 'info@mindfulmarketing.co.ke' && !hi.bcc.some((x) => x.endsWith('@example.com')), 'the team is copied without the brand seeing it, and replies go to info@');
   const signUp = (form) => client()('/brand/signup', { method: 'POST', form: { workspace: 'Copy ' + tag, kind: 'agency', name: 'Cate', password: 'supersecret123', accept: 'yes', ...form } });
   inbox.length = 0;

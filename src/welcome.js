@@ -12,7 +12,7 @@ export function welcomeEmail({ name, brand, kind, email }, link) {
       lines: [
         `Hello ${plain(name)},`,
         `Thank you for signing up. We have received your MindAffiliate workspace for ${plain(brand)}.`,
-        'What happens next: Mindful Marketing reviews every new workspace. Until yours is approved, creator links work but their clicks do not count.',
+        'What happens next: we approve new brand accounts within 48 hours. Until then, creator links work but their clicks do not count.',
         'You do not have to wait to get started. Sign in to create your first campaign, accept its rules and choose how sales reach you.',
         `Your sign-up details: ${plain(brand)} (${kind}), ${plain(name)}, ${email}.`,
         `Questions? Reply to this email or write to ${INFO}.`,
