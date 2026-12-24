@@ -25,6 +25,7 @@ ok(r.text.includes('<link rel="canonical" href="https://affiliate.mindfulmarketi
 ok(r.text.includes('How are creators protected?') && r.text.includes('href="mailto:info@mindfulmarketing.co.ke"'), 'landing page explains creator protection and shows the contact email');
 ok(r.text.includes('class="sample-cue"') && r.text.includes('.sample td:first-child{white-space:nowrap}'), 'sample table has its phone layout and swipe cue');
 ok(r.text.split('KES 70,000').length === 4 && !r.text.includes('7,500'), 'landing page shows the starting price in all three places');
+ok(r.text.includes('We approve new brand accounts within 48 hours') && (await anon('/brand/signup')).text.includes('within 48 hours'), 'landing and brand sign-up pages say how long approval takes');
 r = await anon('/signin');
 ok(r.status === 200 && r.text.includes('/brand/login') && r.text.includes('/creator/login'), 'sign-in chooser offers brand and creator');
 r = await fetch(BASE + '/img/hero-desktop-1600.webp');

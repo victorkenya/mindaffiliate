@@ -152,7 +152,7 @@ ${sampleCard()}
       <p class="price"><b>Free for 3 months</b><br>then from KES 70,000/month (excl. VAT)</p>
       <ul><li>Links, codes and QR per creator, per campaign</li><li>Attribution by TikTok, Instagram, X, WhatsApp, YouTube and QR</li><li>Sales by CSV, M-Pesa reference or shop webhook</li><li>Monthly statements per creator, with the order list</li><li>Checks for bot clicks, duplicate clicks and leaked codes</li></ul>
       <a class="btn" href="/brand/signup" style="align-self:flex-start">Start your free 3-month pilot</a>
-      <p class="hint">No card needed. Mindful Marketing reviews each new workspace before links start counting.</p></div>
+      <p class="hint">No card needed. We approve new brand accounts within 48 hours, and then your links start counting.</p></div>
     <div class="card"><h3>For creators</h3>
       <p class="price"><b>Free</b><br>for creators</p>
       <ul><li>Your links, discount codes and QR codes in one place</li><li>See clicks and sales on each platform</li><li>See what each brand owes you, and dispute it if it's wrong</li><li>English na Kiswahili</li></ul>
