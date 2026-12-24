@@ -57,7 +57,7 @@ ${list([
     '<b>Creators</b> see their own results and statements. If a brand turns on the leaderboard, other creators in that campaign see your first name and number of sales.',
     '<b>Our staff</b> see what they need to approve brands, prevent fraud and give support.',
     '<b>Cloudflare</b> hosts the service and runs the check that you are not a bot.',
-    '<b>Resend</b> sends our emails: password resets, account deletion notices, and notices to a brand when a creator asks to join or is approved for its campaign. It receives the email address each one goes to and its contents, including the creator’s name in those notices.',
+    '<b>Resend</b> sends our emails: a welcome email to new brands, copied to our team, password resets, account deletion notices, and notices to a brand when a creator asks to join or is approved for its campaign. It receives the email address each one goes to and its contents, including the creator’s name in those notices.',
     '<b>Authorities</b>, where the law requires it.',
   ])}
 <p>We do not sell personal data.</p>

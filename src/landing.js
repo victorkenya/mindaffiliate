@@ -21,6 +21,7 @@ const CSS = `
 .hero-copy{max-width:540px}
 .eyebrow{display:inline-block;font-size:13px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:#f3c968;margin:0 0 14px}
 .hero h1{font-size:clamp(32px,4.6vw,52px);line-height:1.06;letter-spacing:-.02em;margin:0 0 16px;color:#fff;text-wrap:balance}
+.hero h1 span{display:inline-block}
 .hero .sub{font-size:18px;line-height:1.55;color:#e4ece8;margin:0 0 24px;max-width:500px}
 .cta-row{display:flex;flex-wrap:wrap;gap:14px;align-items:center}
 .btn.big{font-size:17px;padding:14px 22px;margin:0;border-radius:10px;background:#f0b94a;color:#1a1405}
@@ -46,6 +47,7 @@ const CSS = `
 .steps .card::before{counter-increment:s;content:counter(s);display:grid;place-items:center;width:32px;height:32px;border-radius:50%;background:var(--brand);color:var(--brand-ink);font-weight:800;margin-bottom:10px}
 .aud{display:grid;grid-template-columns:1.15fr 1fr;gap:14px}
 .aud .card{margin:0;display:flex;flex-direction:column}
+.aud h3{font-size:18px;line-height:1.3}
 .aud .price{font-size:15px;margin:6px 0 10px}
 .aud .price b{font-size:26px}
 .aud ul{padding-left:18px;margin:0 0 14px;flex:1}
@@ -119,10 +121,10 @@ export function landing(user) {
   </picture></div>
   <div class="hero-in"><div class="hero-copy">
     <p class="eyebrow">Creator sales tracking for Kenyan brands and agencies</p>
-    <h1 id="h1">Know which creators actually drive your sales.</h1>
-    <p class="sub">Give each creator a link and a discount code. See clicks, WhatsApp taps and confirmed orders per creator, then pay them directly. MindAffiliate never holds your money.</p>
+    <h1 id="h1"><span>Give creators a link.</span> <span>See who sells.</span></h1>
+    <p class="sub">Each creator gets a link and a discount code. MindAffiliate counts clicks and WhatsApp taps, matches your orders to creators and totals what you owe. You pay them directly.</p>
     <div class="cta-row">${primary}</div>
-    ${user ? '' : `<p class="micro">Free for 3 months, then from KES 7,500/month (excl. VAT) · No commission on your sales · No card needed</p>`}
+    ${user ? '' : `<p class="micro">Free for 3 months, then from KES 70,000/month (excl. VAT) · No commission on your sales · No card needed</p>`}
   </div></div>
 </section>
 ${sampleCard()}
@@ -147,10 +149,10 @@ ${sampleCard()}
   <p class="lead">Brands and agencies pay a flat monthly fee. Creators never pay.</p>
   <div class="aud">
     <div class="card brand"><h3>For brands and agencies</h3>
-      <p class="price"><b>Free for 3 months</b><br>then from KES 7,500/month (excl. VAT) for founding brands</p>
+      <p class="price"><b>Free for 3 months</b><br>then from KES 70,000/month (excl. VAT)</p>
       <ul><li>Links, codes and QR per creator, per campaign</li><li>Attribution by TikTok, Instagram, X, WhatsApp, YouTube and QR</li><li>Sales by CSV, M-Pesa reference or shop webhook</li><li>Monthly statements per creator, with the order list</li><li>Checks for bot clicks, duplicate clicks and leaked codes</li></ul>
       <a class="btn" href="/brand/signup" style="align-self:flex-start">Start your free 3-month pilot</a>
-      <p class="hint">No card needed. Mindful Marketing reviews each new workspace before links start counting.</p></div>
+      <p class="hint">No card needed. We approve new brand accounts within 48 hours, and then your links start counting.</p></div>
     <div class="card"><h3>For creators</h3>
       <p class="price"><b>Free</b><br>for creators</p>
       <ul><li>Your links, discount codes and QR codes in one place</li><li>See clicks and sales on each platform</li><li>See what each brand owes you, and dispute it if it's wrong</li><li>English na Kiswahili</li></ul>
@@ -175,7 +177,7 @@ ${sampleCard()}
   <details><summary>What happens when a sale closes on WhatsApp?</summary><p>Every creator has their own discount code. Ask buyers for the code before they pay, and record the order with the M-Pesa reference. The sale is credited to that creator even if there was no tracked click, and counts once you confirm it was paid.</p></details>
   <details><summary>How do sales get into MindAffiliate?</summary><p>Upload a CSV of orders, add single sales by hand, or send them automatically from your shop through our signed webhook. Shopify and WooCommerce plugins are on the roadmap.</p></details>
   <details><summary>How are creators protected?</summary><p>Before a new campaign opens, the brand accepts clear rules on commission and on which creator gets credit for a sale. If a brand rejects a sale, the creator sees the reason and can question it once, within 14 days. The brand then checks again, and its answer is final. Sales a brand doesn't answer within 14 days are confirmed automatically.</p></details>
-  <details><summary>What does the pilot include?</summary><p>Full use of the brand portal for 3 months, free, with no card needed. Mindful Marketing helps you set up your first campaign. After the pilot, plans start from KES 7,500 per month (excl. VAT).</p></details>
+  <details><summary>What does the pilot include?</summary><p>Full use of the brand portal for 3 months, free, with no card needed. Mindful Marketing helps you set up your first campaign. After the pilot, plans start from KES 70,000 per month (excl. VAT).</p></details>
   <details><summary>Is it free for creators?</summary><p>Yes. Creators sign up free, join campaigns with a brand's join code or ask to join open ones, and see what each brand owes them.</p></details>
   <details><summary>Who pays creators?</summary><p>The brand does, directly, by M-Pesa or bank. MindAffiliate is only an intermediary: it tracks clicks and sales and shows what each brand owes. It never owes, holds or sends creators’ commission.</p></details>
 </section>
