@@ -21,7 +21,7 @@ const canFinance = (u) => u.role === 'owner' || u.role === 'finance';
 
 function page(user, active, title, body, flash) {
   const banner = user.workspace_status === 'pending'
-    ? `<div class="flash warn">Your workspace is waiting for Mindful Marketing to approve it. You can set up campaigns now; links start counting once it is approved.</div>`
+    ? `<div class="flash warn">Your workspace is waiting for Mindful Marketing to approve it, within 48 hours of sign-up. You can set up campaigns now; links start counting once it is approved.</div>`
     : user.workspace_status === 'paused' ? `<div class="flash err">Mindful Marketing has paused this workspace${user.pause_reason ? `: ${esc(user.pause_reason)}` : ''}. New clicks do not count and creators cannot join. Please keep reporting and confirming sales.</div>`
     : user.workspace_status === 'suspended' ? `<div class="flash err">This workspace is suspended. Contact Mindful Marketing.</div>` : '';
   return html(layout({ title, user, nav: NAV, active, body: banner + body, flash, portal: user.workspace_name }));
