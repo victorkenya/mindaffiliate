@@ -60,6 +60,17 @@ The brand has the final say on whether a sale happened. The rules it accepted de
 4. **Evidence.** Creators see every sale matched to them, what matched it (code, or the time and platform of the click), the result and the reason. They can question a rejection or refund once, within 14 days. The brand should answer within 10 working days (public holidays are not taken out); its answer is final.
 5. **Fairness is visible** (`src/trust.js`). Before joining, creators see the share of a brand's creator sales that were confirmed and how long it took, over 6 months, once it has decided 5. **Admin → Brand checks** lists brands with, in the last 30 days: 200 clicks or 20 taps and no creator sales, over 30% of decided sales turned down, over half left to confirm automatically, or questions past their 10 days. The daily run emails new ones to `ADMIN_EMAILS`, each at most once in 30 days. Pausing stops clicks, joining and new campaigns; sales are still accepted and decided.
 
+## Order uploads
+
+`src/upload.js` checks a CSV before anything is saved. Nothing is guessed, and messages name lines, never what they hold.
+
+- **Refused whole:** a file whose columns we do not know (the first line must name `order_ref` and `value`, or be an order itself), and M-Pesa statements, because they hold buyers' names and phone numbers.
+- **Skipped, with the line number and reason:** an amount that is missing, unclear, negative or above KES 100 million; an unclear date; a phone number as the order number or code; a code with spaces or symbols. `Ksh. 4,999` and `4999/=` are read as amounts. A one-word name in the code column cannot be told from a code. The webhook keeps the order but drops such a code, and returns an error for an unclear amount.
+- **Several lines with one order number** are skipped until the brand says what they mean: products to add up, or a repeated total to count once. Lines with different codes, or with only some returned, are always skipped.
+- **Wrong code:** a sale with no creator can be given the right code with **Fix code** on the Sales page, or by uploading the order again. It then waits for the brand like a new sale, with a new 14 days, and `order.code_fixed` goes to the audit log. A sale that already has a creator is never moved this way.
+
+`node test/upload.mjs` covers all of this.
+
 ## Emails to brands about creators
 
 `src/alerts.js` emails a workspace's owners and marketers (the first five) when a creator asks to join a campaign, and again when that creator is approved. Resuming a paused creator sends nothing. Each workspace gets at most 10 of each kind in 24 hours, because all email shares one Resend quota with password resets; requests over the limit still show on the campaign page. Sends, skips and failures go to the audit log as `alert.*`.
@@ -95,6 +106,7 @@ printf 'ADMIN_SETUP_TOKEN=local-setup-token\nRESEND_API_KEY=test\nRESEND_URL=htt
 npx wrangler d1 execute mindaffiliate-staging --local --file schema.sql
 npx wrangler dev --port 8787 --local
 node test/e2e.mjs                      # end-to-end checks against localhost
+node test/upload.mjs                   # order uploads
 node test/safeguards.mjs http://localhost:8787   # needs its own port for emails, see below
 ```
 

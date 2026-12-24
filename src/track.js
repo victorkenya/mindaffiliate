@@ -2,6 +2,7 @@
 import { rid, now, sha256, hmacHex, safeEqual, json, html, esc, audit } from './lib.js';
 import { confirmSales, declineSales, resultOf } from './confirm.js';
 import { VERSIONS, applyRules, siteTest } from './rules.js';
+import { parseAmount, looksLikeCode, looksLikeClick, holdsPhone } from './upload.js';
 
 export const PLATFORMS = ['tiktok', 'instagram', 'x', 'whatsapp', 'youtube', 'facebook', 'qr', 'sms', 'other'];
 
@@ -124,11 +125,12 @@ export function commissionFor(campaign, value) {
 
 // When an order happened, as a range: a bare date could be any time that day in Kenya (UTC+3).
 // `at` is what gets stored; `from` and `to` are what the campaign rules are checked against.
+// `unclear` means a date was given but could not be read, and the time now is used instead.
 const DAY = 86400e3;
 export function orderTime(raw) {
   let s = String(raw || '').trim();
-  const dmy = s.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})(.*)$/); // Kenyan day-first dates, not US month-first
-  if (dmy) s = `${dmy[3]}-${dmy[2].padStart(2, '0')}-${dmy[1].padStart(2, '0')}${dmy[4]}`;
+  const dmy = s.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4}|\d{2})(?!\d)(.*)$/); // Kenyan day-first dates, not US month-first
+  if (dmy) s = `${dmy[3].padStart(4, '20')}-${dmy[2].padStart(2, '0')}-${dmy[1].padStart(2, '0')}${dmy[4]}`;
   if (/^\d{4}-\d{2}-\d{2}$/.test(s)) {
     const from = Date.parse(s + 'T00:00:00+03:00');
     if (!Number.isNaN(from)) return { at: Date.parse(s), from, to: from + DAY - 1 };
@@ -136,7 +138,7 @@ export function orderTime(raw) {
   if (/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(s)) s = s.replace(' ', 'T') + '+03:00'; // no time zone given: Kenyan time
   const t = s ? Date.parse(s) : NaN;
   const at = Number.isNaN(t) ? now() : t;
-  return { at, from: at, to: at };
+  return { at, from: at, to: at, unclear: !!s && Number.isNaN(t) };
 }
 
 const clickInWindow = (clickTs, windowDays, when) => when.to >= clickTs - 3600e3 && when.from <= clickTs + windowDays * DAY;
@@ -181,28 +183,72 @@ export const REASONS = {
   outside_attribution_window: "the creator's click is outside the attribution window",
 };
 
-// Ingest one order. Returns {status, attributed, awaiting?, method?, reason?}
+// Sales after a creator asks to delete their account do not earn, so the account can be settled and closed.
+async function isLeaving(env, match, when) {
+  const u = await env.DB.prepare('SELECT delete_requested_at AS asked FROM users WHERE id=?').bind(match.creator_id).first();
+  return !!u.asked && when.from > u.asked;
+}
+
+// A person gives the right code for a sale that no creator was credited for, by hand or by uploading the order again.
+// Never moves a sale from one creator to another. The order keeps its date, so the campaign's rules apply as usual, and
+// the brand's time to answer starts now, when the creator's sale first reached us.
+export async function fixCode(env, actor, order, code, value = order.value) {
+  if (!looksLikeCode(code)) return { error: 'That is not a discount code.' };
+  const when = orderTime(order.ordered_at % DAY ? new Date(order.ordered_at).toISOString() : new Date(order.ordered_at).toISOString().slice(0, 10));
+  const { match, reason } = await findByCode(env, actor.workspace_id, code, order.click_id, when);
+  if (!match) return { reason, codeUnknown: !reason };
+  if (await isLeaving(env, match, when)) return { reason: 'creator_leaving' };
+  const [fixed] = await env.DB.batch([
+    env.DB.prepare(`UPDATE orders SET code=?, value=?, campaign_id=?, status='awaiting', created_at=?, decided_at=NULL, decided_by=NULL
+      WHERE id=? AND workspace_id=? AND status='confirmed' AND NOT EXISTS (SELECT 1 FROM attributions WHERE order_id=orders.id)`)
+      .bind(code, value, match.id, now(), order.id, actor.workspace_id),
+    env.DB.prepare(`INSERT INTO attributions (order_id,membership_id,campaign_id,creator_id,method,commission)
+      SELECT id,?,?,?,'code',? FROM orders WHERE id=? AND workspace_id=? AND status='awaiting' ON CONFLICT(order_id) DO NOTHING`)
+      .bind(match.mid, match.id, match.creator_id, commissionFor(match, value), order.id, actor.workspace_id),
+  ]);
+  if (!fixed.meta.changes) return { error: 'That sale already has a creator, or was cancelled.' };
+  await audit(env, actor, 'order.code_fixed', { order_ref: order.order_ref, from: order.code, to: code, value });
+  return { match };
+}
+
+// Ingest one order. Returns {status, attributed, awaiting?, method?, reason?, code_unknown?}
 // A creator's sale waits for the brand to confirm it, unless the brand's own system sent it as already paid.
 export async function ingestOrder(env, workspaceId, o, source, actor) {
   const ref = String(o.order_ref || '').trim().slice(0, 120);
   if (!ref) return { status: 'error', error: 'order_ref is required' };
-  const value = Math.max(0, Number(o.value) || 0);
-  const code = o.code ? String(o.code).trim().slice(0, 40) : null;
-  const clickId = o.click_id ? String(o.click_id).trim().slice(0, 40) : null;
+  const byHand = source !== 'webhook';
+  if (byHand && holdsPhone(ref)) return { status: 'error', error: 'the order number holds a phone number' };
+  const blank = o.value === undefined || o.value === null || String(o.value).trim() === '';
+  const amount = parseAmount(o.value);
+  let code = o.code ? String(o.code).trim() : null;
+  let clickId = o.click_id ? String(o.click_id).trim() : null;
+  // Whatever is not shaped like a code may be a buyer's name or phone number, so it is never stored.
+  if (code && !looksLikeCode(code)) { if (byHand) return { status: 'error', error: 'the code column holds something that is not a discount code' }; code = null; }
+  if (clickId && !looksLikeClick(clickId)) { if (byHand) return { status: 'error', error: 'the click ID is not one of ours' }; clickId = null; }
   const when = orderTime(o.ordered_at);
   const result = resultOf(o.status);
   const paid = source === 'webhook' && result === 'paid';
   const declined = result && result !== 'paid' ? { code: result, note: String(o.reason || o.note || '').trim().slice(0, 300) } : null;
 
-  const existing = await env.DB.prepare('SELECT o.id, o.status, a.order_id AS matched, a.statement_id FROM orders o LEFT JOIN attributions a ON a.order_id=o.id WHERE o.workspace_id=? AND o.order_ref=?').bind(workspaceId, ref).first();
+  if (byHand && when.unclear) return { status: 'error', error: 'the date is not clear. Write it as 2026-12-31 or 31/12/2026' };
+
+  const existing = await env.DB.prepare('SELECT o.*, a.order_id AS matched, a.statement_id FROM orders o LEFT JOIN attributions a ON a.order_id=o.id WHERE o.workspace_id=? AND o.order_ref=?').bind(workspaceId, ref).first();
   if (existing) {
     // Kept with its reason, so the creator sees why and can question it once.
     if (declined && (await declineSales(env, actor, [{ id: existing.id, ...declined }])).length) {
       return { status: 'refunded', attributed: !!existing.statement_id, note: existing.statement_id ? 'already on a locked statement; adjust in the next statement' : undefined };
     }
     if (paid && (await confirmSales(env, actor, [existing.id], ['awaiting'])).length) return { status: 'confirmed', attributed: !!existing.matched };
+    if (byHand && !declined && code && !existing.matched && existing.status === 'confirmed' && code.toUpperCase() !== (existing.code || '').toUpperCase()) {
+      if (!blank && amount === null) return { status: 'error', error: 'the amount is not clear' };
+      const r = await fixCode(env, actor, existing, code, blank ? existing.value : amount);
+      return r.match ? { status: 'corrected', attributed: true, awaiting: true } : { status: 'duplicate', attributed: false, reason: r.reason, code_unknown: r.codeUnknown || undefined };
+    }
     return { status: 'duplicate', attributed: false };
   }
+  // An order reported as cancelled may come without an amount. A shop may also send a sale without one, but not one we cannot read.
+  if (amount === null && !declined && (byHand || !blank)) return { status: 'error', error: blank ? 'there is no amount' : 'the amount is not clear' };
+  const value = amount ?? 0;
 
   let match = null, method = null, reason;
   if (code) {
@@ -214,10 +260,7 @@ export async function ingestOrder(env, workspaceId, o, source, actor) {
     if (r.match) { match = r.match; method = 'click'; } else reason = reason || r.reason;
   }
 
-  if (match) { // sales after a creator asks to delete their account do not earn, so the account can be settled and closed
-    const u = await env.DB.prepare('SELECT delete_requested_at AS asked FROM users WHERE id=?').bind(match.creator_id).first();
-    if (u.asked && when.from > u.asked) { match = null; method = null; reason = 'creator_leaving'; }
-  }
+  if (match && await isLeaving(env, match, when)) { match = null; method = null; reason = 'creator_leaving'; }
 
   // First reported as cancelled or returned: kept as a rejection the creator can see.
   const status = declined ? (match ? 'rejected' : 'refunded') : match && !paid ? 'awaiting' : 'confirmed';
@@ -233,7 +276,7 @@ export async function ingestOrder(env, workspaceId, o, source, actor) {
       .bind(oid, match.mid, match.id, match.creator_id, method, commissionFor(match, value)));
   }
   await env.DB.batch(stmts);
-  return { status: 'created', attributed: !!match && !declined, awaiting: status === 'awaiting' || undefined, method, reason: match ? undefined : reason };
+  return { status: 'created', attributed: !!match && !declined, awaiting: status === 'awaiting' || undefined, method, reason: match ? undefined : reason, code_unknown: (code && !match && !reason) || undefined };
 }
 
 // Signed webhook: POST /api/v1/orders
@@ -264,33 +307,4 @@ export async function webhook(req, env) {
   }
   if (!open && !results.some((x) => x.status === 'test')) return json({ error: 'workspace not active' }, 403);
   return json({ ok: true, results });
-}
-
-// CSV: order_ref,value,code,click_id,date[,status[,note]]
-export function parseCsv(text) {
-  const lines = String(text || '').replace(/\r/g, '').split('\n').filter((l) => l.trim());
-  if (!lines.length) return [];
-  const split = (l) => {
-    const out = []; let cur = '', q = false;
-    for (let i = 0; i < l.length; i++) {
-      const ch = l[i];
-      if (q) { if (ch === '"' && l[i + 1] === '"') { cur += '"'; i++; } else if (ch === '"') q = false; else cur += ch; }
-      else if (ch === '"') q = true; else if (ch === ',') { out.push(cur); cur = ''; } else cur += ch;
-    }
-    out.push(cur); return out.map((s) => s.trim());
-  };
-  let head = split(lines[0]).map((h) => h.toLowerCase());
-  let start = 1;
-  if (!head.includes('order_ref') && !head.includes('order_id')) { head = ['order_ref', 'value', 'code', 'click_id', 'date', 'status']; start = 0; }
-  const idx = (names) => names.map((n) => head.indexOf(n)).find((i) => i >= 0);
-  const iRef = idx(['order_ref', 'order_id', 'mpesa_ref']), iVal = idx(['value', 'amount', 'total']), iCode = idx(['code', 'discount_code', 'coupon']);
-  const iClick = idx(['click_id', 'ma_click']), iDate = idx(['date', 'ordered_at', 'created_at']), iStatus = idx(['status', 'result']), iNote = idx(['note', 'reason']);
-  return lines.slice(start, start + 5000).map((l) => {
-    const c = split(l);
-    return {
-      order_ref: c[iRef], value: String(c[iVal] ?? '').replace(/[^\d.]/g, ''), code: iCode >= 0 ? c[iCode] : '',
-      click_id: iClick >= 0 ? c[iClick] : '', ordered_at: iDate >= 0 ? c[iDate] : '', status: iStatus >= 0 ? (c[iStatus] || '').toLowerCase() : '',
-      note: iNote >= 0 ? c[iNote] || '' : '',
-    };
-  });
 }

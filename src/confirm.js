@@ -5,7 +5,7 @@ import { now, esc, kes, num, fmtDate, kenyaDate, kenyaTime, redirect, form, str,
 import { table, statusBadge } from './views.js';
 import { AUTO_DAYS, DISPUTE_DAYS, ANSWER_DAYS, SALE_REASONS, REVERSALS, reasonText } from './rules.js';
 import { answerBy } from './trust.js';
-import { parseCsv } from './track.js';
+import { parseCsv } from './upload.js';
 
 const LIMIT = AUTO_DAYS * 86400e3;
 const canQuestion = "status IN ('rejected','refunded') AND dispute_note IS NULL AND decided_at > ?";
@@ -87,7 +87,7 @@ export async function recordResults(req, env, user) {
   const f = await form(req);
   let rows = [{ order_ref: str(f, 'order_ref', 120), status: str(f, 'result'), note: str(f, 'note', 300) }];
   const list = str(f, 'list', 200000);
-  if (list) rows = parseCsv(/^[^\n]*order_(ref|id)/i.test(list) ? list : 'order_ref,result,note\n' + list).slice(0, 1000);
+  if (list) rows = parseCsv(/^[^\n]*order_(ref|id)/i.test(list) ? list : 'order_ref,result,note\n' + list).rows.slice(0, 1000);
   rows = rows.map((r) => ({ ref: String(r.order_ref || '').trim(), result: resultOf(r.status), note: String(r.note || '').slice(0, 300) })).filter((r) => r.ref);
   if (!rows.length) return toOrders('err', 'Add an order number and its result.');
   const known = Object.fromEntries((await env.DB.prepare('SELECT id, order_ref FROM orders WHERE workspace_id=? AND order_ref IN (SELECT value FROM json_each(?))')

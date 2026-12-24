@@ -7,7 +7,8 @@ import { layout, copyField, kpi, table, bars, statusBadge } from './views.js';
 import { reviewCards, saleDecision, confirmMany, recordResults, resultsCard } from './confirm.js';
 import { AUTO_DAYS, VERSIONS, reasonText, parseRules, ruleFields, acceptRules, rulesCard, trackingCard, blockers, newTestClick } from './rules.js';
 import { brandRecords, recordLine } from './trust.js';
-import { ingestOrder, parseCsv, PLATFORMS, REASONS } from './track.js';
+import { ingestOrder, fixCode, PLATFORMS, REASONS } from './track.js';
+import { readOrders, skippedText } from './upload.js';
 import { closingBadge, closingCreators } from './closing.js';
 import { alertBrand } from './alerts.js';
 
@@ -28,8 +29,8 @@ function page(user, active, title, body, flash) {
 }
 
 function flashFrom(url) {
-  const ok = url.searchParams.get('ok'), err = url.searchParams.get('err');
-  return ok ? { msg: ok } : err ? { msg: err, kind: 'err' } : null;
+  const ok = url.searchParams.get('ok'), warn = url.searchParams.get('warn'), err = url.searchParams.get('err');
+  return ok ? { msg: ok } : warn ? { msg: warn, kind: 'warn' } : err ? { msg: err, kind: 'err' } : null;
 }
 
 function goBase(env, url) {
@@ -302,6 +303,9 @@ async function campaignListed(req, env, user, cid) {
 }
 
 // ---------------- Sales / orders ----------------
+const fixForm = (o) => `<details><summary>Fix code</summary><form method="post" action="/brand/orders/${o.id}/code" style="min-width:180px">
+  <input name="code" required maxlength="40" value="${esc(o.code || '')}" aria-label="Right discount code for ${esc(o.order_ref)}"><button class="sm" style="margin-top:6px">Save code</button></form></details>`;
+
 async function ordersPage(env, user, url) {
   const mayReview = canEdit(user) || canFinance(user);
   const rows = (await env.DB.prepare(
@@ -313,7 +317,7 @@ async function ordersPage(env, user, url) {
     { label: 'Order', get: (o) => `<span class="mono">${esc(o.order_ref)}</span><div class="hint">${fmtDate(o.ordered_at)} · ${esc(o.source)}</div>`, raw: true },
     { label: 'Value', n: 1, get: (o) => kes(o.value) },
     { label: 'Code / click', get: (o) => `<span class="mono">${esc(o.code || '')}</span>${o.click_id ? `<div class="hint mono">${esc(o.click_id)}</div>` : ''}`, raw: true },
-    { label: 'Creator', get: (o) => (o.creator ? `${esc(o.creator)} <span class="badge mute">${esc(o.method)}</span>` : '<span class="muted">Not attributed</span>'), raw: true },
+    { label: 'Creator', get: (o) => (o.creator ? `${esc(o.creator)} <span class="badge mute">${esc(o.method)}</span>` : `<span class="muted">Not attributed</span>${mayReview && o.status === 'confirmed' ? fixForm(o) : ''}`), raw: true },
     { label: 'Commission', n: 1, get: (o) => (o.creator ? kes(o.commission) : '') },
     { label: 'Status', get: (o) => statusBadge(o.status) + (['rejected', 'refunded'].includes(o.status) ? `<div class="hint">${esc(reasonText(o))}</div>` : '') + (o.statement_id ? ' <span class="badge mute">locked</span>' : ''), raw: true },
   ], rows, 'No sales yet. Upload a CSV, add one below, or connect the webhook.');
@@ -321,7 +325,8 @@ async function ordersPage(env, user, url) {
     <div class="card"><h3>Upload a CSV of orders</h3><form method="post" action="/brand/orders/csv" enctype="multipart/form-data">
       <input type="file" name="file" accept=".csv,text/csv"><label>…or paste rows</label>
       <textarea name="text" placeholder="order_ref,value,code,click_id,date,status&#10;1001,4999,BF-ANNA-7KQ2,,2026-12-01,confirmed"></textarea>
-      <p class="hint">Columns: <code>order_ref,value,code,click_id,date,status,note</code>. M-Pesa till references work as order_ref. Re-uploading the same order is ignored; status <code>cancelled</code> or <code>returned</code> takes the commission back, and the creator sees that and your note. Sales matched to a creator wait for you to confirm them above.</p>
+      <label for="csv-lines">If an order has several lines</label><select id="csv-lines" name="lines"><option value="">My file has one line per order</option><option value="products">Each line is a product: add them up</option><option value="total">Each line repeats the order total: count it once</option></select>
+      <p class="hint">Columns: <code>order_ref,value,code,click_id,date,status,note</code>. M-Pesa till references work as order_ref, but do not upload an M-Pesa statement: leave out buyers’ names and phone numbers. Re-uploading the same order is ignored, unless it had no creator and now has the right code; status <code>cancelled</code> or <code>returned</code> takes the commission back, and the creator sees that and your note. Sales matched to a creator wait for you to confirm them above.</p>
       <button>Import orders</button></form></div>
     <div class="card"><h3>Add one sale</h3><form method="post" action="/brand/orders/manual">
       <label>Order ID or M-Pesa reference</label><input name="order_ref" required maxlength="120">
@@ -341,18 +346,22 @@ async function ordersCsv(req, env, user) {
     if (file.size > 2e6) return redirect('/brand/orders?err=' + encodeURIComponent('CSV is larger than 2 MB. Split it into smaller files.'));
     text = await file.text();
   }
-  const rows = parseCsv(text);
-  if (!rows.length) return redirect('/brand/orders?err=' + encodeURIComponent('No rows found in the CSV.'));
-  const counts = { created: 0, attributed: 0, duplicate: 0, refunded: 0, error: 0, outside: 0 };
-  for (const r of rows) {
+  const { error, orders, skipped } = readOrders(text, str(f, 'lines'));
+  if (error) return redirect('/brand/orders?err=' + encodeURIComponent(error));
+  const counts = { created: 0, attributed: 0, corrected: 0, duplicate: 0, refunded: 0, error: 0, outside: 0, unknown: 0 };
+  for (const r of orders) {
     const res = await ingestOrder(env, user.workspace_id, r, 'csv', user);
     counts[res.status] = (counts[res.status] || 0) + 1;
     if (res.attributed && res.status === 'created') counts.attributed++;
     if (res.reason) counts.outside++;
+    if (res.code_unknown) counts.unknown++;
+    if (res.status === 'error') skipped.push({ line: r.line, why: res.error });
   }
+  counts.error = skipped.length;
   await audit(env, user, 'orders.csv', counts);
-  return redirect('/brand/orders?ok=' + encodeURIComponent(
-    `Imported ${counts.created} new orders (${counts.attributed} attributed to creators${counts.attributed ? ', waiting for you to confirm' : ''}). ${counts.duplicate} already existed, ${counts.refunded} cancelled or returned, ${counts.error} skipped.${counts.outside ? ` ${counts.outside} had a creator's code or click but fell outside the campaign dates or attribution window, so no commission was added.` : ''}`));
+  const saved = counts.created + counts.corrected + counts.duplicate + counts.refunded;
+  return redirect(`/brand/orders?${!skipped.length ? 'ok' : saved ? 'warn' : 'err'}=` + encodeURIComponent(
+    `Imported ${counts.created} new orders (${counts.attributed} attributed to creators${counts.attributed ? ', waiting for you to confirm' : ''}). ${counts.corrected ? `${counts.corrected} credited to a creator after a code was corrected. ` : ''}${counts.duplicate} already existed, ${counts.refunded} cancelled or returned, ${counts.error} skipped.${counts.unknown ? ` ${counts.unknown} had a code that matches no approved creator: use Fix code under Recent orders, or upload the order again with the right code.` : ''}${counts.outside ? ` ${counts.outside} had a creator's code or click but fell outside the campaign dates or attribution window, so no commission was added.` : ''} ${skippedText(skipped)}`.trim()));
 }
 
 async function ordersManual(req, env, user) {
@@ -362,8 +371,18 @@ async function ordersManual(req, env, user) {
     order_ref: str(f, 'order_ref', 120), value: str(f, 'value'), code: str(f, 'code', 40), ordered_at: str(f, 'ordered_at'),
   }, 'manual', user);
   const msg = res.status === 'created' ? (res.attributed ? `Sale added and attributed by ${res.method}. Confirm it once it is paid.` : res.reason ? `Sale added without commission: ${REASONS[res.reason]}.` : 'Sale added, but no creator matched that code.')
-    : res.status === 'duplicate' ? 'That order ID already exists.' : res.error || 'Could not add the sale.';
-  return redirect('/brand/orders?' + (res.status === 'created' ? 'ok=' : 'err=') + encodeURIComponent(msg));
+    : res.status === 'corrected' ? 'Code corrected. The sale is credited to the creator. Confirm it once it is paid.'
+    : res.status === 'duplicate' ? 'That order ID already exists.' : res.error ? `Sale not saved: ${res.error}.` : 'Could not add the sale.';
+  return redirect('/brand/orders?' + (['created', 'corrected'].includes(res.status) ? 'ok=' : 'err=') + encodeURIComponent(msg));
+}
+
+async function orderCode(req, env, user, id) {
+  if (!canEdit(user) && !canFinance(user)) return forbidden(user);
+  const code = str(await form(req), 'code', 40);
+  const o = await env.DB.prepare('SELECT * FROM orders WHERE id=? AND workspace_id=?').bind(id, user.workspace_id).first();
+  const r = o ? await fixCode(env, user, o, code) : { error: 'That sale was not found.' };
+  return redirect(r.match ? '/brand/orders?ok=' + encodeURIComponent('Code corrected. The sale is credited to the creator. Confirm it once it is paid.')
+    : '/brand/orders?err=' + encodeURIComponent(r.error || (r.reason ? `Not credited: ${REASONS[r.reason]}.` : 'No approved creator has that code.')));
 }
 
 // ---------------- Statements ----------------
@@ -530,6 +549,7 @@ export async function brandRoutes(req, env, user, url, ctx) {
   if (p === '/brand/orders' && M === 'GET') return ordersPage(env, user, url);
   if (p === '/brand/orders/csv' && M === 'POST') return ordersCsv(req, env, user);
   if (p === '/brand/orders/manual' && M === 'POST') return ordersManual(req, env, user);
+  if ((m = p.match(/^\/brand\/orders\/(\w+)\/code$/)) && M === 'POST') return orderCode(req, env, user, m[1]);
   if (p === '/brand/orders/results' && M === 'POST') return canEdit(user) || canFinance(user) ? recordResults(req, env, user) : forbidden(user);
   if (p === '/brand/orders/confirm' && M === 'POST') return canEdit(user) || canFinance(user) ? confirmMany(req, env, user) : forbidden(user);
   if ((m = p.match(/^\/brand\/orders\/(\w+)\/(confirm|reject|keep)$/)) && M === 'POST') return canEdit(user) || canFinance(user) ? saleDecision(req, env, user, m[1], m[2]) : forbidden(user);
