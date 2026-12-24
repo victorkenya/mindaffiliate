@@ -58,12 +58,13 @@ ${list([
     '<b>Our staff</b> see what they need to approve brands, prevent fraud and give support.',
     '<b>Cloudflare</b> hosts the service and runs the check that you are not a bot.',
     '<b>Resend</b> sends our emails: a welcome email to new brands, copied to our team, password resets, account deletion notices, and notices to a brand when a creator asks to join or is approved for its campaign. It receives the email address each one goes to and its contents, including the creator’s name in those notices.',
+    '<b>Zoho</b> hosts our email inbox. It holds the emails you send us and our copies of welcome emails.',
     '<b>Authorities</b>, where the law requires it.',
   ])}
 <p>We do not sell personal data.</p>
 
 <h2>5. Storage outside Kenya</h2>
-<p>Cloudflare and Resend process data on servers outside Kenya, including in the United States. We send them only what the service needs. Section 48 of the Act allows this because it is necessary for our contract with you, and because our data processing agreements with them require them to protect the data ${gap('check that Cloudflare’s agreement is accepted on our account')}. Email us to ask about these safeguards.</p>
+<p>Cloudflare, Resend and Zoho process data on servers outside Kenya, including in the United States. We send them only what the service needs. Section 48 of the Act allows this because it is necessary for our contract with you, and because our data processing agreements with them require them to protect the data ${gap('check that Cloudflare’s and Zoho’s agreements are accepted on our accounts, and where Zoho stores our email')}. Email us to ask about these safeguards.</p>
 
 <h2>6. Cookies and site storage</h2>
 ${list([

@@ -46,8 +46,8 @@ const col = (DB, sql) => DB.raw.prepare(sql).all().map((r) => Object.values(r)[0
 }
 
 // Acceptance and visibility
-const get = (env, path) => worker.fetch(new Request('https://x.test' + path), env, {});
-const post = (env, path, form) => worker.fetch(new Request('https://x.test' + path, { method: 'POST', body: new URLSearchParams(form) }), env, {});
+const get = (env, path) => worker.fetch(new Request('https://x.test' + path), env, { waitUntil() {} });
+const post = (env, path, form) => worker.fetch(new Request('https://x.test' + path, { method: 'POST', body: new URLSearchParams(form) }), env, { waitUntil() {} });
 const brand = { workspace: 'W', name: 'B', email: 'b@test.co.ke', password: 'supersecret123' };
 const creator = { name: 'C', email: 'c@test.co.ke', password: 'creatorpass1' };
 {

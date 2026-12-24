@@ -72,6 +72,10 @@ The brand has the final say on whether a sale happened. The rules it accepted de
 
 `src/alerts.js` emails a workspace's owners and marketers (the first five) when a creator asks to join a campaign, and again when that creator is approved. Resuming a paused creator sends nothing. Each workspace gets at most 10 of each kind in 24 hours, because all email shares one Resend quota with password resets; requests over the limit still show on the campaign page. Sends, skips and failures go to the audit log as `alert.*`.
 
+## Welcome email to new brands
+
+`src/welcome.js` emails a brand when it creates a workspace: what it signed up with and what happens next. `info@mindfulmarketing.co.ke` and `ADMIN_EMAILS` get a blind copy, so the brand never sees them, and replies go to `info@`. Each sign-up uses three or more of the Resend quota, so at most `WELCOMES_A_DAY` (15) go out in 24 hours across all brands; later sign-ups still appear under **Admin → Brands**. Sign-ups with a Resend test address send no copies. Sends, skips and failures go to the audit log as `welcome.*`.
+
 ## Account deletion
 
 Creators delete their own account under **Profile → Delete my account** (`src/closing.js`), with their password. They see the date first, `DELETE_DAYS` (30) days ahead, and can cancel until the account is deleted.

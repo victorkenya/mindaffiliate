@@ -542,8 +542,22 @@ if (LOCAL) {
     q.on('end', () => { inbox.push(JSON.parse(b)); a.setHeader('Connection', 'close'); a.end('{"id":"1"}'); });
   }).listen(8799);
   const settle = () => new Promise((s) => setTimeout(s, 500));
+  const sql = (q) => execFileSync('npx', ['wrangler', 'd1', 'execute', 'mindaffiliate-staging', '--local', ...(process.env.PERSIST ? ['--persist-to', process.env.PERSIST] : []), '--command', q]);
+  sql("DELETE FROM audit_log WHERE action='welcome.sent'"); // earlier sign-ups count toward the daily limit
   const team = client(), at = (who) => `${who}${tag}@test.co.ke`;
   await team('/brand/signup', { method: 'POST', form: { workspace: 'Alerts ' + tag, kind: 'brand', name: 'Olive Owner', email: at('owner'), password: 'supersecret123', accept: 'yes' } });
+  await settle();
+  const hi = inbox[0];
+  ok(inbox.length === 1 && hi.to.join() === at('owner') && hi.subject === `Welcome to MindAffiliate, Alerts ${tag}` && hi.text.includes('/brand\n') && hi.text.includes('within 48 hours'), 'a new brand gets one welcome email');
+  ok(hi?.bcc?.includes('info@mindfulmarketing.co.ke') && !hi.cc && hi.reply_to === 'info@mindfulmarketing.co.ke' && !hi.bcc.some((x) => x.endsWith('@example.com')), 'the team is copied without the brand seeing it, and replies go to info@');
+  const signUp = (form) => client()('/brand/signup', { method: 'POST', form: { workspace: 'Copy ' + tag, kind: 'agency', name: 'Cate', password: 'supersecret123', accept: 'yes', ...form } });
+  inbox.length = 0;
+  await signUp({ email: at('owner') }); await signUp({ email: `delivered+copy${tag}@resend.dev`, workspace: 'Win <b>evil.example/x</b>' }); await settle();
+  ok(inbox.length === 1 && !inbox[0].bcc && inbox[0].text.includes('(agency)') && !/evil\.example|<b>/.test(inbox[0].subject + inbox[0].text + inbox[0].html), 'a taken email sends nothing, a test address copies nobody, and names cannot add links');
+  sql("INSERT INTO audit_log (id,action,ts) SELECT 'cap' || value, 'welcome.sent', unixepoch()*1000 FROM json_each('[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]')");
+  inbox.length = 0;
+  ok((await signUp({ email: at('late') })).text.includes('Attribution dashboard') && (await settle(), inbox.length === 0), 'over the daily limit a brand still signs up, without an email');
+  sql("DELETE FROM audit_log WHERE id LIKE 'cap%'");
   for (const role of ['marketer', 'finance']) await team('/brand/team', { method: 'POST', form: { name: role, email: at(role), role, password: 'supersecret123' } });
   const c = await openCampaign(team, await team('/brand/campaigns', { method: 'POST', form: { name: 'Easter & more', landing_url: 'https://example.com/a', rule_type: 'flat', rule_value: '5' } }));
   const id = c.text.match(/action="\/brand\/campaigns\/(\w+)\/status"/)[1], join = c.text.match(/Join code: <b class="mono">([A-Z0-9]+)</)[1];
@@ -554,6 +568,7 @@ if (LOCAL) {
     await ask();
     return ask;
   };
+  inbox.length = 0;
   const again = await newCreator(0, 'Zawadi <b>evil.example/x</b>');
   await settle();
   const to = () => inbox.map((m) => m.to[0]).sort().join();
@@ -593,6 +608,7 @@ if (LOCAL) {
   const email = `delivered+${tag}@resend.dev`; // Resend's own test address: staging sends for real
   const session = client();
   await session('/brand/signup', { method: 'POST', form: { workspace: 'Reset ' + tag, kind: 'brand', name: 'Rita', email, password: 'forgotten-22', accept: 'yes' } });
+  await new Promise((s) => setTimeout(s, 700)); // let the welcome email go before the inbox below opens
   const net = () => ip(`10.${[1, 2, 3].map(() => crypto.randomInt(256)).join('.')}`); // a new connection each time, locally
   const ask = (id, headers = net(), portal = 'brand') => anon(`/${portal}/forgot`, { method: 'POST', form: { id }, headers });
   const inbox = [];

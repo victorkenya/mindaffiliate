@@ -171,6 +171,10 @@ if (LOCAL) {
   ok((await stranger(`/brand/campaigns/${qid}`)).text.includes('not accepted yet'), 'a campaign opened before this step keeps running and is asked to accept');
   r = await old({ rule_type: 'flat', rule_value: '9', window_days: '30', accept: 'yes' });
   ok(r.text.includes('KES 5 per confirmed sale, 30 days → '), 'its old rules stay on record for earlier sales');
+  inbox.length = 0;
+  await client()('/brand/signup', { method: 'POST', form: { workspace: 'New ' + tag, kind: 'brand', name: 'Nia', email: `new${tag}@test.co.ke`, password: 'supersecret123', accept: 'yes' } });
+  await new Promise((s) => setTimeout(s, 700));
+  ok(inbox.length === 1 && inbox[0].bcc.join() === 'info@mindfulmarketing.co.ke,staff@test.co.ke', 'a new brand\'s welcome email copies info@ and the staff in ADMIN_EMAILS');
   await new Promise((s) => { resend.close(s); resend.closeAllConnections(); });
 }
 
