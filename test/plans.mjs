@@ -91,7 +91,7 @@ ok((await plan('track', { reason: '' })).text.includes('Write a reason'), 'a cha
 ok((await plan('gold')).text.includes('Choose a plan') && (await plan('track', { extra_campaigns: '-1' })).text.includes('whole number') && (await plan('track', { fee: '15,000' })).text.includes('without commas') && (await plan('track', { rate_lock_until: day(30) })).text.includes('needs the agreed fee'), 'unclear values are refused');
 ok((await brand(`/admin/workspaces/${wid}/plan`, { follow: false })).loc.startsWith('/admin/login') && (await brand(`/admin/workspaces/${wid}/plan`, { method: 'POST', form: { plan: 'enterprise', extra_campaigns: '9', reason: 'please' }, follow: false })).loc.startsWith('/admin/login'), 'brands cannot open or send the staff form');
 r = await plan('managed', { extra_campaigns: '1', fee: '95000', plan_until: day(10), rate_lock_until: day(90), reason: 'Signed for 3 months' });
-ok(has(r.text, 'is on Managed with 3 live campaigns') && has(await row(), 'Managed', '+ 1 extra', '1 of 3 live', '1 with sales in 30 days', `paid until ${day(10)}`) && !(await row()).includes('price lock'), 'staff set the plan; the list shows use and dates coming up');
+ok(has(r.text, 'is on Managed and may have 3 live campaigns') && has(await row(), 'Managed', '+ 1 extra', '1 of 3 live', '1 with sales in 30 days', `paid until ${day(10)}`) && !(await row()).includes('price lock'), 'staff set the plan; the list shows use and dates coming up');
 ok((await plan('managed', { extra_campaigns: '1', fee: '95000', plan_until: day(10), rate_lock_until: day(90) })).text.includes('Nothing was changed'), 'the same values change nothing');
 ok((await admin(`/admin/workspaces/${wid}/plan`, { method: 'POST', form: { seen: '["pilot",0,null,1,null,null]', plan: 'track', extra_campaigns: '0', reason: 'Old tab' } })).text.includes('Someone else changed this plan') && has(await row(), 'Managed'), 'a form opened before another change is refused');
 await admin(`/admin/workspaces/${wid}`, { method: 'POST', form: { status: 'active' } });
@@ -116,7 +116,7 @@ const spare = drafts.filter((id) => !live.includes(id));
 await set(spare[0], 'active');
 r = await plan('track', { fee: '15000', reason: 'Moved down' });
 ok(has(r.text, 'It has 2 live. They keep running, but it cannot open another.') && has(await row(), 'Over limit: 2 of 1'), 'a smaller plan says what happens and flags the brand');
-ok(await isLive(live[0]) && await isLive(spare[0]) && has(await card(), 'Track · 2 live, your plan includes 1. Both keep running.'), 'both campaigns keep running');
+ok(await isLive(live[0]) && await isLive(spare[0]) && has(await card(), 'Track · 2 live, your plan includes 1', 'Both keep running.'), 'both campaigns keep running');
 ok(has((await set(spare[1], 'active')).text, 'Not opened.', 'when both end'), 'no third one opens');
 ok(has((await view(live[0])).text, 'If you pause this one, you cannot resume it until another ends'), 'the pause button warns first');
 await set(live[0], 'paused');

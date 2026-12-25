@@ -75,9 +75,9 @@ export function planCard(user, plan) {
     plan.plan_until && `${plan.plan === 'pilot' ? 'Pilot until' : 'Paid until'} ${kenyaDate(plan.plan_until)}`,
     plan.rate_lock_until && `Price locked until ${kenyaDate(plan.rate_lock_until)}`,
   ].filter(Boolean) : [];
-  const use = n > plan.limit ? `${num(n)} live, your plan includes ${num(plan.limit)}. ${n === 2 ? 'Both' : 'All'} keep running.` : `${num(n)} of ${num(plan.limit)} live ${plan.limit === 1 ? 'campaign' : 'campaigns'}`;
+  const use = n > plan.limit ? `${num(n)} live, your plan includes ${num(plan.limit)}` : `${num(n)} of ${num(plan.limit)} live ${plan.limit === 1 ? 'campaign' : 'campaigns'}`;
   return `<div class="card" id="plan"><h3>${esc(planName(plan.plan))} · ${use}${plan.drafts ? ` · ${num(plan.drafts)} ${plan.drafts === 1 ? 'draft' : 'drafts'}` : ''}</h3>
-    <p class="hint">Your plan includes ${campaigns(plan.limit)} at a time. Drafts, paused and ended campaigns do not count.</p>
+    <p class="hint">${n > plan.limit ? `${n === 2 ? 'Both' : 'All'} keep running. ` : ''}Your plan includes ${campaigns(plan.limit)} at a time. Drafts, paused and ended campaigns do not count.</p>
     ${facts.length ? `<p class="hint">${facts.join(' · ')}</p>` : ''}${n >= plan.limit ? askButton(user, plan, ' ghost') : ''}</div>`;
 }
 
@@ -156,7 +156,7 @@ export async function planUpdate(req, env, user, id) {
   ]);
   if (!saved.meta.changes) return back('Someone else changed this plan meanwhile. Check it below, then make your change again.');
   const live = (await planOf(env, id)).live.length;
-  return redirect('/admin/workspaces?ok=' + encodeURIComponent(`${w.name} is on ${planName(to.plan)} with ${campaigns(limit)}.${live > limit ? ` It has ${num(live)} live. They keep running, but it cannot open another.` : ''}`));
+  return redirect('/admin/workspaces?ok=' + encodeURIComponent(`${w.name} is on ${planName(to.plan)} and may have ${campaigns(limit)}.${live > limit ? ` It has ${num(live)} live. They keep running, but it cannot open another.` : ''}`));
 }
 
 // Daily: one email about plan dates in the next 14 days, or just passed. Each date is mentioned once.
