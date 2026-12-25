@@ -457,8 +457,9 @@ export async function statementDetail(env, user, id, scope) {
   // What the statement was locked at, against what its sales are worth now.
   const less = Math.round((s.amount - orders.filter((o) => o.status === 'confirmed').reduce((n, o) => n + o.commission, 0)) * 100) / 100;
   return { s, html: `<h1>Statement ${esc(s.period)} ${statusBadge(s.status)}</h1>
-    <div class="grid kpis">${kpi('Brand', s.brand)}${kpi('Creator', s.creator)}${kpi('Amount owed', kes(s.amount))}${kpi('Orders', num(s.order_count))}</div>
+    <div class="grid kpis">${kpi('Brand', s.brand)}${kpi('Creator', s.creator)}${kpi(s.status === 'marked_paid' ? 'Amount' : 'Owed by the brand', kes(s.amount))}${kpi('Orders', num(s.order_count))}</div>
     ${s.paid_at ? `<p class="hint">Marked paid by the brand on ${fmtDate(s.paid_at)}.</p>` : ''}
+    <p class="hint">This statement is a record. ${esc(s.brand)} owes this commission and pays ${esc(s.creator)} directly. MindAffiliate does not hold or send the money.</p>
     ${s.dispute_note ? `<div class="flash err">Disputed: ${esc(s.dispute_note)}</div>` : ''}
     ${less < 0 ? `<div class="flash warn">Commission on this statement rose by ${kes(-less)} after it was locked, because a return was taken back. Brand and creator adjust this between them, for example in the next payment.</div>` : ''}
     ${undone.length && less > 0 ? `<div class="flash warn">${num(undone.length)} ${undone.length === 1 ? 'sale' : 'sales'} on this statement, worth ${kes(less)} in commission, ${undone.length === 1 ? 'was' : 'were'} cancelled or returned after it was locked. Brand and creator adjust this between them, for example in the next payment.</div>` : ''}

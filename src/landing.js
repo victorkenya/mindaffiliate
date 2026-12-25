@@ -178,7 +178,8 @@ ${sampleCard()}
   <details><summary>How do sales get into MindAffiliate?</summary><p>Upload a CSV of orders, add single sales by hand, or send them automatically from your shop through our signed webhook. Shopify and WooCommerce plugins are on the roadmap.</p></details>
   <details><summary>How are creators protected?</summary><p>Before a new campaign opens, the brand accepts clear rules on commission and on which creator gets credit for a sale. If a brand rejects a sale, the creator sees the reason and can question it once, within 14 days. The brand then checks again, and its answer is final. Sales a brand doesn't answer within 14 days are confirmed automatically.</p></details>
   <details><summary>What does the pilot include?</summary><p>Full use of the brand portal for 3 months, free, with no card needed. Mindful Marketing helps you set up your first campaign. After the pilot, plans start from KES 70,000 per month (excl. VAT).</p></details>
-  <details><summary>Is it free for creators?</summary><p>Yes. Creators sign up free, join campaigns with a brand's join code or ask to join open ones, and see what they are owed.</p></details>
+  <details><summary>Is it free for creators?</summary><p>Yes. Creators sign up free, join campaigns with a brand's join code or ask to join open ones, and see what each brand owes them.</p></details>
+  <details><summary>Who pays creators?</summary><p>The brand does, directly, by M-Pesa or bank. MindAffiliate is only an intermediary: it tracks clicks and sales and shows what each brand owes. It never owes, holds or sends creators’ commission.</p></details>
 </section>
 
 <section class="band" aria-label="Get started"><div class="in">
@@ -195,7 +196,7 @@ export function signinChooser(user) {
   const body = `<div class="auth" style="max-width:640px"><h1>Sign in</h1><p class="muted">Choose the account you use.</p>
   <div class="grid two">
     <a class="card" href="/brand/login" style="text-decoration:none;color:inherit"><h3>Brand or agency</h3><p class="muted">Campaigns, creators, sales and statements.</p><span class="btn sm">Brand sign in</span></a>
-    <a class="card" href="/creator/login" style="text-decoration:none;color:inherit"><h3>Creator</h3><p class="muted">Your links, codes and what you're owed.</p><span class="btn sm ghost">Creator sign in</span></a>
+    <a class="card" href="/creator/login" style="text-decoration:none;color:inherit"><h3>Creator</h3><p class="muted">Your links, codes and what brands owe you.</p><span class="btn sm ghost">Creator sign in</span></a>
   </div>
   <p class="hint">New here? <a href="/brand/signup">Start a brand pilot</a> · <a href="/creator/signup">Join free as a creator</a></p></div>`;
   return html(layout({ title: 'Sign in', user, body }));

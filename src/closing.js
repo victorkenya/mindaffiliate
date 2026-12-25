@@ -5,6 +5,7 @@
 import { now, esc, kes, num, kenyaDate, redirect, form, str, audit, verifyPassword } from './lib.js';
 import { table } from './views.js';
 import { sendEmail } from './mail.js';
+import { legalVisible } from './legal.js';
 import { CUT, CUT_AT } from './rules.js';
 
 export const DELETE_DAYS = 30;
@@ -196,6 +197,8 @@ export async function deleteAccounts(env, t = now(), only = null) {
       AND (id = ?2 OR (?2 IS NULL AND id NOT IN (SELECT creator_id FROM (${openItems(t)})))) ORDER BY delete_at LIMIT ${PER_RUN}) RETURNING id, email, lang`).bind(t, only),
     env.DB.prepare(`DELETE FROM sessions WHERE user_id ${gone}`).bind(t),
     env.DB.prepare(`DELETE FROM password_resets WHERE user_id ${gone}`).bind(t),
+    // Skipped while production hides the draft terms: nobody has accepted them, and the table may not exist yet.
+    ...(legalVisible(env) ? [env.DB.prepare(`DELETE FROM legal_acceptances WHERE user_id ${gone}`).bind(t)] : []),
     env.DB.prepare('DELETE FROM creators WHERE user_id IN (SELECT id FROM users WHERE delete_at <= ?1)').bind(t), // waiting accounts too
     env.DB.prepare(`UPDATE memberships SET status='paused', paused_at=NULL, code='DEL-' || id, slug='del' || id WHERE creator_id ${gone}`).bind(t),
     env.DB.prepare("INSERT INTO audit_log (id,user_id,action,ts) SELECT lower(hex(randomblob(8))), id, 'account.erased', ?1 FROM users WHERE deleted_at=?1").bind(t),

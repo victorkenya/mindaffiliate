@@ -64,6 +64,10 @@ pre{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:
 footer.foot{border-top:1px solid var(--line);background:var(--card);color:var(--muted);font-size:13px}
 footer.foot .in{max-width:1120px;margin:0 auto;padding:20px 16px;display:grid;gap:6px}
 footer.foot a{color:var(--brand);font-weight:600}
+.legal{max-width:760px;margin:0 auto 16px}.legal li{margin:4px 0}
+mark.gap{background:var(--accent);color:#1d2421;border-radius:4px;padding:0 4px}
+label.check{display:flex;gap:10px;align-items:flex-start;font-weight:400;margin-top:14px}
+label.check input{width:20px;height:20px;flex:none;margin:0;accent-color:var(--brand)}
 .skip{position:absolute;left:-999px;top:0;background:var(--brand);color:var(--brand-ink);padding:8px 12px;z-index:20}
 .skip:focus{left:8px;top:8px}
 :focus-visible{outline:3px solid var(--accent);outline-offset:2px}
@@ -85,6 +89,9 @@ export const EMAIL = 'info@mindfulmarketing.co.ke';
 export const WHATSAPP = 'https://wa.me/254720430434?text=' + encodeURIComponent('Hi Mindful Marketing, I would like to know more about MindAffiliate.');
 
 export const WHATSAPP_RESET = 'https://wa.me/254720430434?text=' + encodeURIComponent('Hi Mindful Marketing, I forgot my MindAffiliate password.');
+
+let footerLegal = false; // set per request by prepareLegal() in legal.js
+export function setFooterLegal(on) { footerLegal = on; }
 
 const PUBLIC_NAV = [['/#how', 'How it works'], ['/#pricing', 'Pricing'], ['/signin', 'Sign in']];
 
@@ -111,6 +118,7 @@ ${head}<style>${CSS}</style></head><body>
 <div><b>MindAffiliate</b> is a <a href="${FLAGSHIP}?ref=ma-footer">Mindful Marketing Solutions</a> product · Nairobi, Kenya · <a href="${WHATSAPP}" rel="noopener">WhatsApp +254 720 430 434</a> · <a href="mailto:${EMAIL}">${EMAIL}</a></div>
 <div>Tracking and reporting only. MindAffiliate never holds creator payouts or shoppers' money: brands pay creators directly.</div>
 <div><a href="${FLAGSHIP}?ref=ma-footer">← Back to mindfulmarketing.co.ke</a></div>
+${footerLegal ? '<div><a href="/privacy">Privacy Policy</a> · <a href="/terms">Terms of Service</a></div>' : ''}
 </div></footer>
 <script>
 document.addEventListener('click',function(e){var b=e.target.closest('[data-copy]');if(!b)return;var i=document.getElementById(b.dataset.copy);i.select();navigator.clipboard&&navigator.clipboard.writeText(i.value);b.textContent='✓';setTimeout(function(){b.textContent=b.dataset.label||'Copy'},1200)});
@@ -163,13 +171,13 @@ export function turnstile(env) {
 // Creator-facing strings (English / Kiswahili). Swahili is a first draft for native review.
 export const T = {
   en: {
-    campaigns: 'My campaigns', performance: 'Performance', earnings: 'Earnings owed', profile: 'Profile',
+    campaigns: 'My campaigns', performance: 'Performance', earnings: 'Owed by brands', profile: 'Profile',
     join: 'Join a campaign', joinCode: 'Campaign join code', joinBtn: 'Join', link: 'Your link', code: 'Your discount code',
-    clicks: 'Clicks', intents: 'Intent taps', sales: 'Confirmed sales', owed: 'Owed to you', paid: 'Marked paid',
+    clicks: 'Clicks', intents: 'Intent taps', sales: 'Confirmed sales', owed: 'Brands owe you', paid: 'Marked paid',
     pendingApproval: 'Waiting for brand approval', brief: 'Brief', disclosure: 'Disclosure rule',
     perPlatform: 'Links per platform', noCampaigns: 'You have not joined any campaigns yet. Browse the campaigns open to all creators, or enter a join code from a brand.',
     statements: 'Statements', dispute: 'Dispute', disputeNote: 'What is wrong with this statement?',
-    payNote: 'Brands pay you directly (M-Pesa or bank). MindAffiliate only shows what you are owed.',
+    payNote: 'Brands owe you this money and pay you directly (M-Pesa or bank). MindAffiliate only tracks clicks and sales. It never holds money, sends it or pays for a brand. If a payment is late, tell the brand with Dispute on the statement.',
     byPlatform: 'By platform', commission: 'Commission', leaderboard: 'Leaderboard', you: 'you',
     open: 'Find campaigns', request: 'Request to join', starts: 'Starts', ends: 'Ends',
     ofSale: 'of each confirmed sale', perSale: 'per confirmed sale',
@@ -189,13 +197,13 @@ export const T = {
     whyWrong: 'Why is this decision wrong?', disputed: 'You questioned this. Waiting for the brand.', brandReply: 'The brand checked again and kept its decision. This is final',
   },
   sw: {
-    campaigns: 'Kampeni zangu', performance: 'Matokeo', earnings: 'Mapato unayodai', profile: 'Wasifu',
+    campaigns: 'Kampeni zangu', performance: 'Matokeo', earnings: 'Unachodai chapa', profile: 'Wasifu',
     join: 'Jiunge na kampeni', joinCode: 'Nambari ya kujiunga', joinBtn: 'Jiunge', link: 'Kiungo chako', code: 'Nambari yako ya punguzo',
-    clicks: 'Mibofyo', intents: 'Nia (mibofyo ya WhatsApp n.k.)', sales: 'Mauzo yaliyothibitishwa', owed: 'Unadai', paid: 'Imelipwa',
+    clicks: 'Mibofyo', intents: 'Nia (mibofyo ya WhatsApp n.k.)', sales: 'Mauzo yaliyothibitishwa', owed: 'Unazidai chapa', paid: 'Imelipwa',
     pendingApproval: 'Inasubiri idhini ya chapa', brief: 'Maelezo', disclosure: 'Sheria ya kutangaza',
     perPlatform: 'Viungo kwa kila jukwaa', noCampaigns: 'Bado hujajiunga na kampeni yoyote. Tazama kampeni zilizo wazi kwa wabunifu wote, au weka nambari ya kujiunga kutoka kwa chapa.',
     statements: 'Taarifa za malipo', dispute: 'Pinga', disputeNote: 'Kuna tatizo gani na taarifa hii?',
-    payNote: 'Chapa hukulipa moja kwa moja (M-Pesa au benki). MindAffiliate huonyesha tu kiasi unachodai.',
+    payNote: 'Chapa ndizo zinazodaiwa pesa hizi, na hukulipa moja kwa moja (M-Pesa au benki). MindAffiliate hufuatilia mibofyo na mauzo tu. Haishiki pesa, haitumi pesa wala hailipi kwa niaba ya chapa. Malipo yakichelewa, tumia Pinga kwenye taarifa kuijulisha chapa.',
     byPlatform: 'Kwa jukwaa', commission: 'Kamisheni', leaderboard: 'Orodha ya washindi', you: 'wewe',
     open: 'Tafuta kampeni', request: 'Omba kujiunga', starts: 'Inaanza', ends: 'Inaisha',
     ofSale: 'ya kila mauzo yaliyothibitishwa', perSale: 'kwa kila mauzo yaliyothibitishwa',

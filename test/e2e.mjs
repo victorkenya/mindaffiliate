@@ -38,15 +38,36 @@ r = await anon('/brand', { follow: false });
 ok(r.status === 303 && r.loc === '/brand/login', 'brand portal requires login');
 
 // Every sign-in and sign-up field has a label tied to it
-for (const [path, count] of [['/brand/login', 2], ['/brand/signup', 5], ['/creator/login', 2], ['/creator/signup', 8], ['/admin/login', 3], ['/brand/forgot', 1], ['/creator/forgot', 1]]) {
+for (const [path, count] of [['/brand/login', 2], ['/brand/signup', 6], ['/creator/login', 2], ['/creator/signup', 9], ['/admin/login', 3], ['/brand/forgot', 1], ['/creator/forgot', 1]]) {
   r = await anon(path);
   const labels = [...r.text.matchAll(/<label\b([^>]*)>/g)].map((m) => m[1].match(/\bfor="([^"]+)"/)?.[1]);
   const ids = [...r.text.matchAll(/<[a-z][^>]*?\sid="([^"]+)"/g)].map((m) => m[1]);
   ok(labels.length === count && labels.every((id) => id && ids.filter((x) => x === id).length === 1), `${path}: all ${count} fields have a linked label`);
 }
 
+// Privacy Policy and Terms
+for (const [path, title, line] of [['/privacy', 'Privacy Policy', '13 months, then deleted'], ['/terms', 'Terms of Service', 'Raise it within 14 days']]) {
+  r = await anon(path);
+  ok(r.status === 200 && r.text.includes(`<h1>${title}</h1>`) && r.text.includes(line), `${path} page renders`);
+  const gaps = r.text.includes('class="gap"');
+  ok(gaps === r.text.includes('Draft for review, not in force') && (!gaps || r.text.includes('noindex')), `${path}: labelled a draft while it has gaps`);
+}
+for (const path of ['/', '/signin', '/brand/signup', '/creator/signup']) {
+  r = await anon(path);
+  ok(r.text.includes('<a href="/privacy">Privacy Policy</a>') && r.text.includes('<a href="/terms">Terms of Service</a>'), `${path}: footer links to privacy and terms`);
+}
+ok((await anon('/terms')).text.includes('We do not owe creators commission') && (await anon('/creator/signup')).text.includes('MindAffiliate never holds or sends it'), 'terms and creator sign-up say brands, not MindAffiliate, pay creators');
+r = await anon('/brand/signup');
+ok(/<input id="f-accept"[^>]*required>/.test(r.text) && !/<input id="f-accept"[^>]*checked/.test(r.text) && !r.text.includes('18 or over'), 'brand sign-up has an unticked acceptance box');
+r = await anon('/creator/signup');
+ok(/<input id="f-accept"[^>]*required>/.test(r.text) && !/<input id="f-accept"[^>]*checked/.test(r.text) && r.text.includes('I am 18 or over.'), 'creator sign-up box also confirms 18 or over');
+r = await anon('/brand/signup', { method: 'POST', form: { workspace: 'No Box ' + tag, name: 'No Box', email: `nobox+${tag}@test.co.ke`, password: 'supersecret123' }, follow: false });
+ok(r.status === 200 && r.text.includes('Please tick the box'), 'brand sign-up without the box is refused');
+r = await anon('/creator/signup', { method: 'POST', form: { name: 'No Box', email: `nobox+${tag}@test.co.ke`, password: 'creatorpass1' }, follow: false });
+ok(r.status === 200 && r.text.includes('Please tick the box'), 'creator sign-up without the box is refused');
+
 // Brand signup
-r = await brand('/brand/signup', { method: 'POST', form: { workspace: 'Test Brand ' + tag, kind: 'brand', name: 'Bea Brand', email: `delivered+bea${tag}@resend.dev`, password: 'supersecret123' } });
+r = await brand('/brand/signup', { method: 'POST', form: { workspace: 'Test Brand ' + tag, kind: 'brand', name: 'Bea Brand', email: `delivered+bea${tag}@resend.dev`, password: 'supersecret123', accept: 'yes' } });
 ok(r.text.includes('Attribution dashboard') && r.text.includes('waiting for Mindful Marketing'), 'brand signup → dashboard with pending banner');
 
 // Campaign
@@ -61,13 +82,13 @@ ok(!!joinCode && !!campId, 'join code issued: ' + joinCode);
 // Creator joins via link before signup
 r = await creator(`/creator/join/${joinCode}`, { follow: false });
 ok(r.status === 303 && r.loc.startsWith('/creator/signup?next='), 'join link sends new creator to signup');
-r = await creator('/creator/signup', { method: 'POST', form: { name: 'Anna Wanjiku', phone: '07' + String(crypto.randomInt(1e8)).padStart(8, '0'), password: 'creatorpass1', county: 'Nairobi', niche: 'Home', handle: '@anna', lang: 'en', next: `/creator/join/${joinCode}` } });
+r = await creator('/creator/signup', { method: 'POST', form: { name: 'Anna Wanjiku', phone: '07' + String(crypto.randomInt(1e8)).padStart(8, '0'), password: 'creatorpass1', county: 'Nairobi', niche: 'Home', handle: '@anna', lang: 'en', next: `/creator/join/${joinCode}`, accept: 'yes' } });
 ok(r.text.includes('Black Friday') && r.text.includes('Join'), 'creator signup → returns to campaign join page');
 r = await creator('/creator/join', { method: 'POST', form: { code: joinCode } });
 ok(r.text.includes('Request sent') && r.text.includes('Waiting for brand approval'), 'creator join request pending');
 
 // Second creator (Swahili)
-await creator2('/creator/signup', { method: 'POST', form: { name: 'Baraka Otieno', email: `baraka+${tag}@test.co.ke`, password: 'creatorpass2', lang: 'sw' } });
+await creator2('/creator/signup', { method: 'POST', form: { name: 'Baraka Otieno', email: `baraka+${tag}@test.co.ke`, password: 'creatorpass2', lang: 'sw', accept: 'yes' } });
 r = await creator2('/creator/join', { method: 'POST', form: { code: joinCode } });
 ok(r.text.includes('Kampeni zangu'), 'Swahili creator UI');
 
@@ -474,7 +495,7 @@ ok(r.text.includes('marked paid'), 'creator sees marked paid');
   const old = client(), fresh = client();
   const login = (c, password) => c('/creator/login', { method: 'POST', form: { id: phone, password } });
   const save = (token, password, confirm = password) => anon('/reset', { method: 'POST', form: { token, password, confirm }, follow: false });
-  await old('/creator/signup', { method: 'POST', form: { name: 'Reset ' + tag, phone, password: 'forgotten-1', lang: 'en' } });
+  await old('/creator/signup', { method: 'POST', form: { name: 'Reset ' + tag, phone, password: 'forgotten-1', lang: 'en', accept: 'yes' } });
   r = await admin('/admin/creators');
   const id = r.text.split('<tr>').find((t) => t.includes('Reset ' + tag))?.match(/action="\/admin\/creators\/(\w+)\/reset"/)?.[1];
   ok(!!id, 'admin sees a reset form for each creator');
@@ -588,7 +609,7 @@ if (LOCAL) {
 {
   const email = `delivered+${tag}@resend.dev`; // Resend's own test address: staging sends for real
   const session = client();
-  await session('/brand/signup', { method: 'POST', form: { workspace: 'Reset ' + tag, kind: 'brand', name: 'Rita', email, password: 'forgotten-22' } });
+  await session('/brand/signup', { method: 'POST', form: { workspace: 'Reset ' + tag, kind: 'brand', name: 'Rita', email, password: 'forgotten-22', accept: 'yes' } });
   await new Promise((s) => setTimeout(s, 700)); // let the welcome email go before the inbox below opens
   const net = () => ip(`10.${[1, 2, 3].map(() => crypto.randomInt(256)).join('.')}`); // a new connection each time, locally
   const ask = (id, headers = net(), portal = 'brand') => anon(`/${portal}/forgot`, { method: 'POST', form: { id }, headers });
@@ -620,7 +641,7 @@ if (LOCAL) {
     ok((await save(tokenOf(inbox[2]), 'brand-new-33')).status === 303, 'a request over the limit leaves the last link working');
 
     const phone = '07' + String(crypto.randomInt(1e8)).padStart(8, '0');
-    await client()('/creator/signup', { method: 'POST', form: { name: 'Phone only', phone, password: 'creatorpass3', lang: 'en' } });
+    await client()('/creator/signup', { method: 'POST', form: { name: 'Phone only', phone, password: 'creatorpass3', lang: 'en', accept: 'yes' } });
     await ask(phone, net(), 'creator'); await ask(`baraka+${tag}@test.co.ke`, net(), 'brand'); await settle();
     ok(inbox.length === 3, 'no email for a phone-only creator, or for a creator on the brand page');
     await ask(`baraka+${tag}@test.co.ke`, net(), 'creator'); await settle();

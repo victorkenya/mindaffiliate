@@ -189,3 +189,13 @@ CREATE TABLE IF NOT EXISTS audit_log (
   detail TEXT,
   ts INTEGER NOT NULL
 );
+
+-- Who accepted which version of the Terms and Privacy Policy at sign-up, and when
+CREATE TABLE IF NOT EXISTS legal_acceptances (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id),
+  version TEXT NOT NULL,                       -- LEGAL_VERSION in src/legal.js; "-draft" while the text has gaps
+  adult_confirmed INTEGER NOT NULL DEFAULT 0,  -- 1 when the box also confirmed 18 or over (creators)
+  accepted_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS legal_acceptances_user ON legal_acceptances(user_id);
