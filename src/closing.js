@@ -5,6 +5,7 @@
 import { now, esc, kes, num, kenyaDate, redirect, form, str, audit, verifyPassword } from './lib.js';
 import { table } from './views.js';
 import { sendEmail } from './mail.js';
+import { CUT, CUT_AT } from './rules.js';
 
 export const DELETE_DAYS = 30;
 const CHECK_DAYS = 14; // to dispute a rejected or refunded sale, or to notice that a statement marked paid was not
@@ -18,10 +19,11 @@ const deletionDate = (t) => Math.floor((t + NAIROBI) / DAY) * DAY - NAIROBI + DE
 // Everything that keeps an account from being deleted, one row each. The only definition of "still open".
 const openItems = (t) => `
   SELECT a.creator_id, o.workspace_id, a.commission AS amount,
-      CASE WHEN o.status='awaiting' THEN 'awaiting' WHEN o.status='confirmed' THEN 'unlocked' WHEN o.dispute_note IS NULL THEN 'rejected' ELSE 'disputed' END AS kind
+      CASE WHEN o.status='awaiting' THEN 'awaiting' WHEN ${CUT()} AND o.dispute_note IS NOT NULL AND o.dispute_reply IS NULL THEN 'disputed'
+        WHEN o.status='confirmed' AND a.statement_id IS NULL THEN 'unlocked' ELSE 'rejected' END AS kind
     FROM attributions a JOIN orders o ON o.id=a.order_id
    WHERE o.status='awaiting' OR (o.status='confirmed' AND a.statement_id IS NULL AND a.commission > 0)
-      OR (o.status IN ('rejected','refunded') AND o.dispute_reply IS NULL AND (o.dispute_note IS NOT NULL OR o.decided_at > ${t - CHECK_DAYS * DAY}))
+      OR (${CUT()} AND o.dispute_reply IS NULL AND (o.dispute_note IS NOT NULL OR ${CUT_AT()} > ${t - CHECK_DAYS * DAY}))
   UNION ALL
   SELECT s.creator_id, s.workspace_id, s.amount, CASE s.status WHEN 'marked_paid' THEN 'paid' WHEN 'disputed' THEN 'statement' ELSE 'owed' END
     FROM statements s
@@ -195,7 +197,7 @@ export async function deleteAccounts(env, t = now(), only = null) {
     env.DB.prepare(`DELETE FROM sessions WHERE user_id ${gone}`).bind(t),
     env.DB.prepare(`DELETE FROM password_resets WHERE user_id ${gone}`).bind(t),
     env.DB.prepare('DELETE FROM creators WHERE user_id IN (SELECT id FROM users WHERE delete_at <= ?1)').bind(t), // waiting accounts too
-    env.DB.prepare(`UPDATE memberships SET status='paused', code='DEL-' || id, slug='del' || id WHERE creator_id ${gone}`).bind(t),
+    env.DB.prepare(`UPDATE memberships SET status='paused', paused_at=NULL, code='DEL-' || id, slug='del' || id WHERE creator_id ${gone}`).bind(t),
     env.DB.prepare("INSERT INTO audit_log (id,user_id,action,ts) SELECT lower(hex(randomblob(8))), id, 'account.erased', ?1 FROM users WHERE deleted_at=?1").bind(t),
     env.DB.prepare("UPDATE users SET name='Deleted account', email=NULL, phone=NULL, password_hash='deleted' WHERE deleted_at=?1").bind(t),
   ]);

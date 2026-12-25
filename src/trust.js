@@ -3,7 +3,7 @@
 import { now, esc, num, kenyaDate, redirect, form, str, audit } from './lib.js';
 import { table, statusBadge } from './views.js';
 import { sendEmail } from './mail.js';
-import { AUTO_DAYS, ANSWER_DAYS, workingDays } from './rules.js';
+import { AUTO_DAYS, ANSWER_DAYS, workingDays, CUT } from './rules.js';
 
 const DAY = 86400e3;
 const RECORD_DAYS = 180;
@@ -39,7 +39,7 @@ export async function brandFlags(env) {
     `SELECT w.id, w.name, w.status, w.pause_reason, COALESCE(s.sales,0) sales, COALESCE(s.decided,0) decided, COALESCE(s.refused,0) refused, COALESCE(s.silent,0) silent,
         (SELECT COUNT(*) FROM campaigns c JOIN clicks k ON k.campaign_id=c.id WHERE c.workspace_id=w.id AND k.ts>?1 AND k.is_bot=0 AND k.is_duplicate=0) clicks,
         (SELECT COUNT(*) FROM campaigns c JOIN intent_events i ON i.campaign_id=c.id WHERE c.workspace_id=w.id AND i.ts>?1) taps,
-        (SELECT COUNT(*) FROM orders o JOIN attributions a ON a.order_id=o.id WHERE o.workspace_id=w.id AND o.status IN ('rejected','refunded') AND o.dispute_reply IS NULL AND o.disputed_at<?2) late
+        (SELECT COUNT(*) FROM orders o JOIN attributions a ON a.order_id=o.id WHERE o.workspace_id=w.id AND ${CUT()} AND o.dispute_reply IS NULL AND o.disputed_at<?2) late
        FROM workspaces w LEFT JOIN (
          SELECT o.workspace_id, COUNT(*) sales, SUM(o.status<>'awaiting') decided, SUM(o.status IN ('rejected','refunded')) refused, SUM(o.decided_by IS 'auto') silent
            FROM orders o JOIN attributions a ON a.order_id=o.id WHERE o.created_at>?1 GROUP BY o.workspace_id
