@@ -11,6 +11,7 @@ import { ingestOrder, fixCode, PLATFORMS, REASONS } from './track.js';
 import { readOrders, skippedText } from './upload.js';
 import { closingBadge, closingCreators } from './closing.js';
 import { alertBrand } from './alerts.js';
+import { planOf, planCard, isFull, fullText, fullNotice, pauseWarning, openWithinLimit } from './plans.js';
 
 const NAV = [
   ['/brand', 'Dashboard'], ['/brand/campaigns', 'Campaigns'], ['/brand/orders', 'Sales'],
@@ -92,7 +93,7 @@ async function dashboard(env, user, url) {
 
   const waiting = (wait.n ? `<div class="flash warn">${num(wait.n)} ${wait.n === 1 ? 'sale is' : 'sales are'} waiting for you to confirm, worth ${kes(wait.com)} in commission. <a href="/brand/orders">Review sales</a></div>` : '')
     + (asked.n ? `<div class="flash warn">${num(asked.n)} ${asked.n === 1 ? 'creator questions' : 'creators question'} a sale you turned down. <a href="/brand/orders">Answer</a></div>` : '');
-  const body = `<h1>Attribution dashboard</h1>${onboarding}${waiting}${filters}
+  const body = `<h1>Attribution dashboard</h1>${onboarding}${waiting}${planCard(user, await planOf(env, W))}${filters}
   <div class="grid kpis">
     ${kpi('Valid clicks', num(tot.valid), `${num(tot.total - tot.valid)} filtered (bots/duplicates)`)}
     ${kpi('Intent taps', num(intents.n), 'WhatsApp, call, cart, lead')}
@@ -145,7 +146,7 @@ async function campaignsList(env, user, url) {
     <label style="display:flex;gap:8px;align-items:center;font-weight:500"><input type="checkbox" name="listed" value="1" style="width:auto"> List this campaign so any creator can ask to join</label>
     <p class="hint">${LISTED_HINT}</p>
     <button>Create campaign</button><p class="hint">Next: accept the campaign rules and check your tracking. Creators can join once you open it.</p></form></div>` : '';
-  return page(user, '/brand/campaigns', 'Campaigns', `<h1>Campaigns</h1><div class="card">${list}</div>${newForm}`, flashFrom(url));
+  return page(user, '/brand/campaigns', 'Campaigns', `<h1>Campaigns</h1>${planCard(user, await planOf(env, user.workspace_id))}<div class="card">${list}</div>${newForm}`, flashFrom(url));
 }
 
 async function campaignCreate(req, env, user) {
@@ -202,12 +203,16 @@ async function campaignView(env, user, url, id) {
         : m.status === 'approved' ? act(m, 'paused', 'Pause') : act(m, 'approved', m.status === 'declined' ? 'Approve' : 'Resume'), raw: true },
   ], members, 'No creators yet. Share the join link above.');
 
-  const todo = blockers(c), draft = c.status === 'draft';
-  const openForm = `<div class="card"><h3>3. Open the campaign</h3><p class="hint">${todo.length ? `Before you open it: ${todo.join('; ')}.` : 'Everything is ready. Creators can join once you open it.'}</p>${canEdit(user) && !todo.length
+  const todo = blockers(c), draft = c.status === 'draft', ended = c.status === 'ended';
+  const plan = await planOf(env, user.workspace_id), full = isFull(plan, c);
+  const openForm = `<div class="card"><h3>3. Open the campaign</h3><p class="hint">${todo.length ? `Before you open it: ${todo.join('; ')}.` : full ? 'Everything else is ready.' : 'Everything is ready. Creators can join once you open it.'}</p>${full ? fullNotice(user, plan, c) : canEdit(user) && !todo.length
     ? `<form method="post" action="/brand/campaigns/${c.id}/status"><input type="hidden" name="status" value="active"><button>Open campaign</button></form>` : ''}</div>`;
   const steps = `<div class="grid two">${rulesCard(c, user, canEdit(user))}<div>${trackingCard(c, canEdit(user))}${draft ? openForm : ''}</div></div>`;
-  const statusForm = canEdit(user) && !draft ? `<form method="post" action="/brand/campaigns/${c.id}/status" class="inline">
-    ${c.status === 'active' ? `<input type="hidden" name="status" value="paused"><button class="sm ghost">Pause campaign</button>` : `<input type="hidden" name="status" value="active"><button class="sm">Resume campaign</button>`}</form>` : '';
+  const setTo = (status, label, cls, ask) => `<form method="post" action="/brand/campaigns/${c.id}/status" class="inline"${ask ? ` data-confirm="${esc(ask)}"` : ''}><input type="hidden" name="status" value="${status}"><button class="sm ${cls}">${label}</button></form>`;
+  const working = members.filter((m) => ['approved', 'paused'].includes(m.status) && !m.deleted_at).length;
+  const endText = `End “${c.name}” now? ${working ? `This affects ${num(working)} ${working === 1 ? 'creator' : 'creators'}: links still open your page but stop counting, and codes earn nothing on later sales. Sales made before now still earn. We do not email creators about this, so please tell them. ` : ''}You cannot open this campaign again.`;
+  const statusForm = ended ? '<p class="hint">This campaign has ended and cannot be opened again. Sales made before it ended still earn.</p>' : canEdit(user) && !draft
+    ? `${c.status === 'active' ? setTo('paused', 'Pause campaign', 'ghost', pauseWarning(plan, c)) : full ? fullNotice(user, plan, c) : setTo('active', 'Resume campaign', '')} ${setTo('ended', 'End campaign', 'danger', endText)}` : '';
   const listedNote = !c.listed ? LISTED_HINT
     : user.workspace_status !== 'active' ? 'Creators will see this campaign once Mindful Marketing approves your workspace.'
     : draft ? 'Creators will see this campaign once you open it.'
@@ -217,7 +222,7 @@ async function campaignView(env, user, url, id) {
   const listForm = canEdit(user) ? `<form method="post" action="/brand/campaigns/${c.id}/listed" class="inline"><input type="hidden" name="listed" value="${c.listed ? 0 : 1}"><button class="sm${c.listed ? ' ghost' : ''}">${c.listed ? 'Stop listing' : 'List this campaign'}</button></form>` : '';
   const body = `<p><a href="/brand/campaigns">← Campaigns</a></p><h1>${esc(c.name)} ${statusBadge(c.status)}</h1>${draft ? steps : ''}
   <div class="grid two">
-    <div class="card"><h3>Invite creators</h3>${draft ? '<p class="hint">You get a join link to share once the campaign is open.</p>' : `<p class="hint">Send creators this link (or the join code). They sign up free, then you approve them here. Each gets a unique link and discount code.</p>
+    <div class="card"><h3>Invite creators</h3>${draft ? '<p class="hint">You get a join link to share once the campaign is open.</p>' : ended ? '<p class="hint">This campaign has ended, so creators can no longer join.</p>' : `<p class="hint">Send creators this link (or the join code). They sign up free, then you approve them here. Each gets a unique link and discount code.</p>
       ${copyField('join', joinUrl)}<p class="hint">Join code: <b class="mono">${esc(c.join_code)}</b></p>`}
       <h3 style="margin-top:16px">Open to all creators <span class="badge ${c.listed ? '' : 'mute'}">${c.listed ? 'listed' : 'not listed'}</span></h3>
       <p class="hint">${listedNote}</p>${listForm}</div>
@@ -261,14 +266,19 @@ async function campaignStatus(req, env, user, cid) {
   const c = await getCampaign(env, user, cid);
   if (!c) return redirect('/brand/campaigns');
   const no = (msg) => redirect(`/brand/campaigns/${c.id}?err=` + encodeURIComponent(msg));
+  if (c.status === 'ended') return no('This campaign has ended and cannot be opened again.');
   if (s === 'active' && c.status !== 'active') {
     if (['suspended', 'paused'].includes(user.workspace_status)) return no(`Your workspace is ${user.workspace_status}, so campaigns cannot be opened.`);
     const todo = blockers(c);
     if (todo.length) return no(`Before you open this campaign: ${todo.join('; ')}.`);
+    const plan = await planOf(env, user.workspace_id);
+    if (!await openWithinLimit(env, user.workspace_id, c.id, plan.limit)) return redirect(`/brand/campaigns/${c.id}?warn=` + encodeURIComponent(`Not ${c.status === 'draft' ? 'opened' : 'resumed'}. ${fullText(await planOf(env, user.workspace_id))}`));
   } else if (c.status === 'draft') return no('This campaign is not open yet.');
-  await env.DB.prepare('UPDATE campaigns SET status=? WHERE id=?').bind(s, c.id).run();
+  // Ending also sets the end date, so sales and clicks after this moment do not earn and the place in the plan is free.
+  else if (s === 'ended') await env.DB.prepare("UPDATE campaigns SET status='ended', ends_at=MIN(COALESCE(ends_at,?1),?1) WHERE id=?2").bind(now(), c.id).run();
+  else if (s === 'paused') await env.DB.prepare("UPDATE campaigns SET status='paused' WHERE id=? AND status='active'").bind(c.id).run();
   await audit(env, user, 'campaign.' + s, { id: c.id });
-  return redirect(`/brand/campaigns/${c.id}` + (c.status === 'draft' ? '?ok=' + encodeURIComponent('Campaign open. Share the join link with your creators.') : ''));
+  return redirect(`/brand/campaigns/${c.id}` + (c.status === 'draft' ? '?ok=' + encodeURIComponent('Campaign open. Share the join link with your creators.') : s === 'ended' ? '?ok=' + encodeURIComponent('Campaign ended. Please tell its creators.') : ''));
 }
 
 async function campaignRules(req, env, user, cid) {

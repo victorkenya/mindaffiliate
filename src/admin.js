@@ -4,6 +4,7 @@ import { layout, kpi, table, statusBadge, copyField } from './views.js';
 import { disputedRejections } from './confirm.js';
 import { closingBadge, overdueDeletions, staffClosingNote } from './closing.js';
 import { checksBody, pauseBrand } from './trust.js';
+import { PLAN_COLUMNS, planCell, planPage, planUpdate } from './plans.js';
 import { staffReset, STAFF_MINUTES, PRIVATE } from './reset.js';
 
 const NAV = [['/admin', 'Overview'], ['/admin/workspaces', 'Brands'], ['/admin/creators', 'Creators'], ['/admin/checks', 'Brand checks'], ['/admin/fraud', 'Fraud review'], ['/admin/audit', 'Audit log']];
@@ -30,16 +31,15 @@ async function overview(env, user, url) {
 async function workspaces(env, user, url) {
   const rows = (await env.DB.prepare(
     `SELECT w.*, (SELECT email FROM users u WHERE u.workspace_id=w.id AND u.role='owner' ORDER BY created_at LIMIT 1) owner,
-       (SELECT COUNT(*) FROM campaigns c WHERE c.workspace_id=w.id) camps FROM workspaces w ORDER BY w.status='pending' DESC, w.created_at DESC`
-  ).all()).results;
-  const plans = ['pilot', 'starter', 'growth', 'agency', 'enterprise'];
+       (SELECT COUNT(*) FROM campaigns c WHERE c.workspace_id=w.id) camps, ${PLAN_COLUMNS} FROM workspaces w ORDER BY w.status='pending' DESC, w.created_at DESC`
+  ).bind(Date.now(), Date.now() - 30 * 86400e3).all()).results;
   const t = table([
     { label: 'Workspace', get: (w) => `${esc(w.name)} <span class="badge mute">${esc(w.kind)}</span><div class="hint">${esc(w.owner || '')} · ${fmtDate(w.created_at)}</div>`, raw: true },
     { label: 'Campaigns', n: 1, get: (w) => num(w.camps) },
     { label: 'Status', get: (w) => statusBadge(w.status), raw: true },
-    { label: 'Plan / action', get: (w) => `<form method="post" action="/admin/workspaces/${w.id}" class="row" style="gap:6px;grid-template-columns:1fr 1fr auto">
-        <select name="plan">${plans.map((p) => `<option ${p === w.plan ? 'selected' : ''}>${p}</option>`).join('')}</select>
-        <select name="status">${['active', 'pending', 'suspended', ...(w.status === 'paused' ? ['paused'] : [])].map((s) => `<option ${s === w.status ? 'selected' : ''}>${s}</option>`).join('')}</select>
+    { label: 'Plan', get: planCell, raw: true },
+    { label: 'Change status', get: (w) => `<form method="post" action="/admin/workspaces/${w.id}" class="row" style="gap:6px;grid-template-columns:minmax(110px,1fr) auto">
+        <select name="status" aria-label="Status of ${esc(w.name)}">${['active', 'pending', 'suspended', ...(w.status === 'paused' ? ['paused'] : [])].map((s) => `<option ${s === w.status ? 'selected' : ''}>${s}</option>`).join('')}</select>
         <button class="sm" style="margin:0">Save</button></form>`, raw: true },
   ], rows);
   return page(user, '/admin/workspaces', 'Brands', `<h1>Brand and agency workspaces</h1><div class="card">${t}</div>`, url);
@@ -48,9 +48,8 @@ async function workspaces(env, user, url) {
 async function workspaceUpdate(req, env, user, id) {
   const f = await form(req);
   const status = ['active', 'pending', 'suspended', 'paused'].includes(str(f, 'status')) ? str(f, 'status') : 'pending';
-  const plan = ['pilot', 'starter', 'growth', 'agency', 'enterprise'].includes(str(f, 'plan')) ? str(f, 'plan') : 'pilot';
-  await env.DB.prepare("UPDATE workspaces SET status=?1, plan=?2, pause_reason=CASE WHEN ?1='paused' THEN pause_reason END WHERE id=?3").bind(status, plan, id).run();
-  await audit(env, user, 'admin.workspace', { id, status, plan });
+  await env.DB.prepare("UPDATE workspaces SET status=?1, pause_reason=CASE WHEN ?1='paused' THEN pause_reason END WHERE id=?2").bind(status, id).run();
+  await audit(env, user, 'admin.workspace', { id, status });
   return redirect('/admin/workspaces?ok=' + encodeURIComponent('Workspace updated.'));
 }
 
@@ -126,6 +125,11 @@ export async function adminRoutes(req, env, user, url) {
   if (p === '/admin/workspaces') return workspaces(env, user, url);
   if ((m = p.match(/^\/admin\/workspaces\/(\w+)$/)) && M === 'POST') return workspaceUpdate(req, env, user, m[1]);
   if ((m = p.match(/^\/admin\/workspaces\/(\w+)\/(pause|resume)$/)) && M === 'POST') return pauseBrand(req, env, user, m[1], m[2] === 'pause');
+  if ((m = p.match(/^\/admin\/workspaces\/(\w+)\/plan$/))) {
+    if (M === 'POST') return planUpdate(req, env, user, m[1]);
+    const body = await planPage(env, m[1]);
+    return body && page(user, '/admin/workspaces', 'Plan', body, url);
+  }
   if (p === '/admin/checks') return page(user, p, 'Brand checks', await checksBody(env), url);
   if (p === '/admin/creators') return creators(env, user, url);
   if ((m = p.match(/^\/admin\/creators\/(\w+)\/reset$/)) && M === 'POST') return creatorReset(req, env, user, url, m[1]);

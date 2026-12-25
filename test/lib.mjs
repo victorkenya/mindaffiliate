@@ -24,3 +24,10 @@ export async function openCampaign(who, created) {
   await post('channel', { channel: 'codes' });
   return post('status', { status: 'active' });
 }
+
+// Staff put a brand on a plan. `more` can hold extra_campaigns, fee, fee_months, plan_until, rate_lock_until and reason.
+export async function setPlan(admin, wid, plan, more = {}) {
+  const page = await admin(`/admin/workspaces/${wid}/plan`);
+  const seen = page.text.match(/name="seen" value="([^"]*)"/)[1].replaceAll('&quot;', '"');
+  return admin(`/admin/workspaces/${wid}/plan`, { method: 'POST', form: { seen, plan, extra_campaigns: '0', reason: 'Test setup', ...more } });
+}

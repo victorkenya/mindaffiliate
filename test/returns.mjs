@@ -1,6 +1,6 @@
 // Part returns and paused creators. Usage: node test/returns.mjs [baseUrl]
 import crypto from 'node:crypto';
-import { newClient, openCampaign } from './lib.mjs';
+import { newClient, openCampaign, setPlan } from './lib.mjs';
 import { readReturn } from '../src/returns.js';
 
 const BASE = process.argv[2] || 'http://localhost:8787';
@@ -20,7 +20,8 @@ await brand('/brand/signup', { method: 'POST', form: { workspace: 'Returns ' + t
 await stranger('/brand/signup', { method: 'POST', form: { workspace: 'Outside ' + tag, kind: 'brand', name: 'Sam', email: `delivered+out${tag}@resend.dev`, password: 'supersecret123', accept: 'yes' } });
 await creator('/creator/signup', { method: 'POST', form: { name: 'Anna Test', email: `anna+ret${tag}@test.co.ke`, password: 'creatorpass1', lang: 'en', accept: 'yes' } });
 const wid = (await admin('/admin/workspaces')).text.split('<tr>').find((t) => t.includes('Returns ' + tag)).match(/workspaces\/(\w+)"/)[1];
-await admin(`/admin/workspaces/${wid}`, { method: 'POST', form: { status: 'active', plan: 'pilot' } });
+await admin(`/admin/workspaces/${wid}`, { method: 'POST', form: { status: 'active' } });
+await setPlan(admin, wid, 'track', { extra_campaigns: '20' }); // this test keeps several campaigns live
 async function campaign(prefix, rule_type, rule_value) {
   let c = await openCampaign(brand, await brand('/brand/campaigns', { method: 'POST', form: { name: prefix + ' test', landing_url: 'https://example.com/', rule_type, rule_value, window_days: '30', code_prefix: prefix } }));
   const cid = c.text.match(/action="\/brand\/campaigns\/(\w+)\/status"/)[1];

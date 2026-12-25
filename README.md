@@ -44,7 +44,7 @@ Worker settings: vars `ENV_NAME`, `GO_BASE`, `ADMIN_EMAILS`, `TURNSTILE_SITEKEY`
 
 - **Brand portal**: campaigns (percent or flat KES commission, attribution window, dates, brief, disclosure, leaderboard toggle), creator join link and approval, optional listing for all creators (off by default), per-creator link and discount code, attribution dashboard (clicks, intent taps, sales, commission, by creator, by platform, per day), sales intake (CSV upload, single sale / M-Pesa reference, signed webhook), refunds, monthly statements with locked order lists, "mark paid", team seats (owner, marketer, finance), tracking setup page.
 - **Creator portal** (mobile-first, English / Kiswahili): join by code or link, or ask to join a listed campaign (`/creator/open`), links per platform, discount code, QR code, brief, performance by platform and campaign, leaderboards, earnings owed, statements, disputes, profile.
-- **Admin console**: approve / suspend workspaces and set plans, creator list, fraud review (bot and duplicate-click patterns, code leakage), audit log.
+- **Admin console**: approve / suspend workspaces, set plans (see Plans), creator list, fraud review (bot and duplicate-click patterns, code leakage), audit log.
 - **Sale confirmation** (`src/confirm.js`): a sale matched to a creator waits as "awaiting confirmation" and only earns once confirmed. Orders the brand's system sends to the webhook with `"status":"paid"` (or `confirmed`) are confirmed at once, or later if the same order was sent before without it. CSV and single sales always wait, unless their status says cancelled or returned. After 14 days from the day the sale was recorded the daily run confirms it. Sales with no creator have nothing to confirm.
 - **Tracking**: short links on go. (302 with `ma_click`, `ma_code` and UTMs), bot and duplicate-click flags, site snippet `/t.js` (stores the click for the campaign's attribution window, passed as `ma_days`, auto-tracks WhatsApp and call taps, fills hidden `ma_click` / `ma_code` form fields), intent endpoint `/e`, webhook `/api/v1/orders` (HMAC-SHA256 signed).
 - **Repeat clicks**: the same browser on the same connection opening the same link again within 30 minutes. Bots and link previews are flagged separately and never make a real click a repeat. Devices sharing a connection count separately when their browsers identify themselves differently; two identical phones on one Wi-Fi still count once.
@@ -59,6 +59,21 @@ The brand has the final say on whether a sale happened. The rules it accepted de
 3. **Final results.** On the Sales page the sales team records each order as paid, or with one of the reasons in `SALE_REASONS`, one at a time or as a list. Webhook and CSV accept `cancelled`, `returned` and `refunded`, with an optional `reason` (CSV: `note`). A waiting sale can be rejected for any listed reason; a confirmed one can only be cancelled or returned.
 4. **Evidence.** Creators see every sale matched to them, what matched it (code, or the time and platform of the click), the result and the reason. They can question a rejection or refund once, within 14 days. The brand should answer within 10 working days (public holidays are not taken out); its answer is final.
 5. **Fairness is visible** (`src/trust.js`). Before joining, creators see the share of a brand's creator sales that were confirmed and how long it took, over 6 months, once it has decided 5. **Admin → Brand checks** lists brands with, in the last 30 days: 200 clicks or 20 taps and no creator sales, over 30% of decided sales turned down, over half left to confirm automatically, or questions past their 10 days. The daily run emails new ones to `ADMIN_EMAILS`, each at most once in 30 days. Pausing stops clicks, joining and new campaigns; sales are still accepted and decided.
+
+## Plans and the limit on live campaigns
+
+`src/plans.js` holds the plans and how many campaigns each may have live at once: pilot 1, Track 1, Track and check 2, Managed 2, Enterprise 5, plus `workspaces.extra_campaigns`. An old plan name counts as 1 until staff choose a plan.
+
+- **What counts:** open campaigns whose end date is empty or in the future, including ones that start later. Drafts, paused and ended campaigns do not.
+- **Where it is checked:** only when a campaign is opened or resumed, in one database statement, so two people cannot both take the last place. At the limit the button is replaced by a message and a WhatsApp link.
+- **Never limited:** sales by webhook, upload or hand, codes, links, statements, and creators joining a live campaign. Codes also keep earning while a campaign is paused, so the limit can be stretched by brands that sell by code; staff see how many campaigns had sales in 30 days.
+- **A smaller plan stops nothing.** Live campaigns keep running and the brand cannot open or resume another until it is under its limit. Staff see "Over limit".
+- **End campaign:** sets the end date to that moment and is final. Earlier sales, and orders from earlier clicks inside the window, still earn. Links keep opening the brand's page. Creators are not emailed.
+- **Staff form** (Admin → Brands → Change plan): plan, extra campaigns, fee for 1 month or for 3 paid upfront, paid until (or pilot end), price locked until, and a reason. Each change is logged as `workspace.plan_changed` with old and new values, in the same transaction. A form opened before someone else's change is refused.
+- **Dates only remind.** The daily run emails `ADMIN_EMAILS` once about each date from 14 days before. Nothing is switched off.
+- Brands see their plan on the dashboard and Campaigns page. Only owners and finance users see the fee and dates.
+
+`node test/plans.mjs` covers all of this.
 
 ## Order uploads
 
@@ -111,6 +126,7 @@ node test/e2e.mjs                      # end-to-end checks against localhost
 node test/upload.mjs                   # order uploads
 node test/returns.mjs                  # part returns and paused creators
 node test/safeguards.mjs http://localhost:8787   # needs its own port for emails, see below
+node test/plans.mjs http://localhost:8787        # the same server as safeguards.mjs
 ```
 
 `test/safeguards.mjs` reads the staff email on port 8798, so start its server with `--var RESEND_URL:http://localhost:8798/emails --var ADMIN_EMAILS:admin@example.com,staff@test.co.ke`. To run both tests at once, give each server its own `--port`, `--inspector-port` and `--persist-to` folder, and pass that folder to the test as `PERSIST`.
@@ -154,6 +170,16 @@ ALTER TABLE orders ADD COLUMN disputed_at INTEGER;
 ALTER TABLE orders ADD COLUMN returned_value REAL NOT NULL DEFAULT 0;
 ALTER TABLE orders ADD COLUMN returned_at INTEGER;
 ALTER TABLE memberships ADD COLUMN paused_at INTEGER;
+```
+
+**Before the first release with plan limits**, run this once. The older code ignores the columns; the new code cannot show the dashboard, campaigns or Brands pages without them. If you go back to older code, do not save anything on its Brands page: it does not know the new plan names and would reset them to `pilot`.
+
+```sql
+ALTER TABLE workspaces ADD COLUMN extra_campaigns INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE workspaces ADD COLUMN fee INTEGER;
+ALTER TABLE workspaces ADD COLUMN fee_months INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE workspaces ADD COLUMN plan_until INTEGER;
+ALTER TABLE workspaces ADD COLUMN rate_lock_until INTEGER;
 ```
 
 With a Cloudflare API token (Workers Scripts Edit, D1 Edit) and the real `database_id` values in `wrangler.jsonc`:

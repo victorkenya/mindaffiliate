@@ -69,16 +69,22 @@ export async function alertStaff(env) {
   }
   if (!fresh.length) return;
   for (const f of fresh) await audit(env, { workspace_id: f.w }, 'brand.flagged', { kind: f.kind });
-  const where = env.GO_BASE ? `${env.GO_BASE.replace('//go.', '//affiliate.')}/admin/checks` : 'Admin → Brand checks';
-  const intro = 'These patterns from the last 30 days are worth a look. They are not proof that a brand did anything wrong.';
+  await tellStaff(env, {
+    kind: 'brand_checks', path: '/admin/checks', subject: `MindAffiliate: ${lines.length} brand ${lines.length === 1 ? 'pattern' : 'patterns'} to check`,
+    intro: 'These patterns from the last 30 days are worth a look. They are not proof that a brand did anything wrong.', lines,
+  });
+}
+
+// One email to everyone in ADMIN_EMAILS: an intro, a list and the staff page to open.
+export async function tellStaff(env, { kind, path, subject, intro, lines }) {
+  const where = env.GO_BASE ? env.GO_BASE.replace('//go.', '//affiliate.') + path : `Admin: ${path}`;
   const mail = {
-    subject: `MindAffiliate: ${lines.length} brand ${lines.length === 1 ? 'pattern' : 'patterns'} to check`,
-    text: `${intro}\n\n${lines.join('\n')}\n\n${where}`,
+    subject, text: `${intro}\n\n${lines.join('\n')}\n\n${where}`,
     html: `<div style="font:16px/1.5 sans-serif;max-width:520px"><p>${intro}</p><ul>${lines.map((l) => `<li>${esc(l)}</li>`).join('')}</ul><p>${esc(where)}</p></div>`,
   };
   for (const to of String(env.ADMIN_EMAILS || '').split(',').map((s) => s.trim()).filter(Boolean)) {
     const failure = await sendEmail(env, { to, ...mail });
-    if (failure) await audit(env, null, 'alert.failed', { kind: 'brand_checks', detail: failure });
+    if (failure) await audit(env, null, 'alert.failed', { kind, detail: failure });
   }
 }
 

@@ -2,7 +2,7 @@
 import crypto from 'node:crypto';
 import http from 'node:http';
 import { execFileSync } from 'node:child_process';
-import { newClient, openCampaign } from './lib.mjs';
+import { newClient, openCampaign, setPlan } from './lib.mjs';
 
 const BASE = process.argv[2] || 'http://localhost:8787';
 const LOCAL = BASE.includes('localhost');
@@ -108,7 +108,8 @@ r = await admin('/admin/workspaces');
 const wsId = [...r.text.matchAll(/action="\/admin\/workspaces\/(\w+)"/g)].map((x) => x[1]).find((id) => r.text.includes('Test Brand ' + tag));
 const rows = r.text.split('<tr>').find((t) => t.includes('Test Brand ' + tag));
 const wid = rows.match(/action="\/admin\/workspaces\/(\w+)"/)[1];
-await admin(`/admin/workspaces/${wid}`, { method: 'POST', form: { status: 'active', plan: 'pilot' } });
+await admin(`/admin/workspaces/${wid}`, { method: 'POST', form: { status: 'active' } });
+await setPlan(admin, wid, 'track', { extra_campaigns: '20' }); // this test keeps several campaigns live
 
 // Tracked clicks. A link preview opens the link first, from the same connection: it must not use up the real click.
 await anon(`/r/${slug}`, { follow: false, headers: { 'User-Agent': 'WhatsApp/2.23.20.0', ...ip('1.1.1.1') } });
