@@ -165,9 +165,11 @@ ok(j.results?.[0]?.attributed && j.results[0].method === 'click' && !j.results[0
 r = await anon('/api/v1/orders', { method: 'POST', body, headers: { 'Content-Type': 'application/json', 'X-MA-Workspace': wid, 'X-MA-Signature': 'bad' } });
 ok(r.status === 401, 'webhook rejects bad signature');
 
-const csv = `order_ref,value,code,click_id,date,status\nC-1,20000,${code.toLowerCase()},,${new Date().toISOString().slice(0, 10)},confirmed\nC-2,9999,NOPE-CODE,,,\nC-1,20000,${code},,,`;
+const csv = `order_ref,value,code,click_id,date,status\nC-1,20000,${code.toLowerCase()},,${new Date().toISOString().slice(0, 10)},confirmed\nC-2,9999,NOPE-CODE,,,`;
 r = await brand('/brand/orders/csv', { method: 'POST', form: { text: csv } });
-ok(r.text.includes('Imported 2 new orders (1 attributed') && r.text.includes('1 already existed'), 'CSV import: code match, unmatched, duplicate');
+ok(r.text.includes('Imported 2 new orders (1 attributed') && r.text.includes('1 had a code that matches no approved creator'), 'CSV import: code match, unmatched');
+r = await brand('/brand/orders/csv', { method: 'POST', form: { text: `order_ref,value,code\nC-1,20000,${code}` } });
+ok(r.text.includes('Imported 0 new orders') && r.text.includes('1 already existed'), 'CSV import: the same order uploaded again is ignored');
 r = await brand('/brand/orders/manual', { method: 'POST', form: { order_ref: 'QKX123ABC', value: '1000', code } });
 ok(r.text.includes('attributed by code. Confirm it'), 'manual M-Pesa ref sale attributed, waits for the brand');
 // refund before lock
