@@ -3,7 +3,7 @@
 import crypto from 'node:crypto';
 import http from 'node:http';
 import { execFileSync } from 'node:child_process';
-import { newClient, openCampaign } from './lib.mjs';
+import { newClient, openCampaign, setPlan } from './lib.mjs';
 
 const BASE = process.argv[2] || 'http://localhost:8788';
 const LOCAL = BASE.includes('localhost');
@@ -22,7 +22,7 @@ await brand('/brand/signup', { method: 'POST', form: { workspace: 'Fair ' + tag,
 await creator('/creator/signup', { method: 'POST', form: { name: 'Achieng Test', email: `achieng+${tag}@test.co.ke`, password: 'creatorpass1', lang: 'en', accept: 'yes' } });
 await swahili('/creator/signup', { method: 'POST', form: { name: 'Juma Test', email: `juma+${tag}@test.co.ke`, password: 'creatorpass1', lang: 'sw', accept: 'yes' } });
 const wid = (await admin('/admin/workspaces')).text.split('<tr>').find((t) => t.includes('Fair ' + tag)).match(/workspaces\/(\w+)"/)[1];
-const setStatus = (status) => admin(`/admin/workspaces/${wid}`, { method: 'POST', form: { status, plan: 'pilot' } });
+const setStatus = (status) => admin(`/admin/workspaces/${wid}`, { method: 'POST', form: { status } });
 let secret = (await brand('/brand/setup')).text.match(/id="sec" readonly value="([a-z0-9]+)"/)[1];
 async function hook(...orders) {
   const body = JSON.stringify({ orders });
@@ -143,7 +143,7 @@ ok((await brand('/brand')).text.includes('paused this workspace: Too many reject
 r = await anon(`/r/${slug}`, { follow: false, headers: { 'User-Agent': 'Mozilla/5.0 (iPhone)' } });
 ok(!r.loc.includes('ma_click') && (await hook({ order_ref: 'P-1', value: 50, code }))['P-1'].attributed, 'links stop counting but sales are still accepted');
 ok((await newCampaign('Blocked ' + tag)).text.includes('Workspace paused'), 'a paused brand cannot start a campaign');
-await admin(`/admin/workspaces/${wid}`, { method: 'POST', form: { status: 'paused', plan: 'growth' } });
+await setPlan(admin, wid, 'managed');
 ok((await check()).includes('Too many rejections'), 'changing the plan keeps the pause and its reason');
 await admin(`/admin/workspaces/${wid}/resume`, { method: 'POST', form: {} });
 ok(!!(await card(creator)), 'staff can resume the brand');

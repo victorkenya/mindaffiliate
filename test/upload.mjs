@@ -42,7 +42,7 @@ await brand('/brand/signup', { method: 'POST', form: { workspace: 'Upload ' + ta
 await stranger('/brand/signup', { method: 'POST', form: { workspace: 'Other ' + tag, kind: 'brand', name: 'Sam', email: `delivered+oth${tag}@resend.dev`, password: 'supersecret123', accept: 'yes' } });
 await creator('/creator/signup', { method: 'POST', form: { name: 'Anna Test', email: `anna+up${tag}@test.co.ke`, password: 'creatorpass1', lang: 'en', accept: 'yes' } });
 const wid = (await admin('/admin/workspaces')).text.split('<tr>').find((t) => t.includes('Upload ' + tag)).match(/workspaces\/(\w+)"/)[1];
-await admin(`/admin/workspaces/${wid}`, { method: 'POST', form: { status: 'active', plan: 'pilot' } });
+await admin(`/admin/workspaces/${wid}`, { method: 'POST', form: { status: 'active' } });
 let c = await openCampaign(brand, await brand('/brand/campaigns', { method: 'POST', form: { name: 'Upload test', landing_url: 'https://example.com/', rule_type: 'percent', rule_value: '10', window_days: '30', code_prefix: 'UP' } }));
 const cid = c.text.match(/action="\/brand\/campaigns\/(\w+)\/status"/)[1];
 await creator('/creator/join', { method: 'POST', form: { code: c.text.match(/Join code: <b class="mono">([A-Z0-9]+)</)[1] } });

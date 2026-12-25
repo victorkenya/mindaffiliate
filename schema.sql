@@ -5,7 +5,11 @@ CREATE TABLE IF NOT EXISTS workspaces (
   id TEXT PRIMARY KEY,
   name TEXT NOT NULL,
   kind TEXT NOT NULL DEFAULT 'brand',          -- brand | agency
-  plan TEXT NOT NULL DEFAULT 'pilot',          -- pilot | starter | growth | agency | enterprise
+  plan TEXT NOT NULL DEFAULT 'pilot',          -- a key of PLANS in src/plans.js
+  extra_campaigns INTEGER NOT NULL DEFAULT 0,  -- live campaigns on top of what the plan includes
+  fee INTEGER,                                 -- agreed KES before VAT, for the whole period in fee_months
+  fee_months INTEGER NOT NULL DEFAULT 1,       -- 1, or 3 when paid upfront
+  plan_until INTEGER, rate_lock_until INTEGER, -- paid until or pilot ends; price locked until. They only remind staff
   status TEXT NOT NULL DEFAULT 'pending',      -- pending | active | paused | suspended
   pause_reason TEXT,                           -- why staff paused the brand; the brand sees it
   webhook_secret TEXT NOT NULL,
