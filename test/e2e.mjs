@@ -34,6 +34,7 @@ r = await fetch(BASE + '/img/nope.webp');
 ok(r.status === 404, 'missing image 404');
 r = await anon('/brand/login');
 ok(r.text.includes('https://mindfulmarketing.co.ke/?ref=ma-util') && r.text.includes('?ref=ma-footer'), 'back-link to Mindful Marketing on portal pages');
+for (const path of ['/', '/brand/login']) ok((await anon(path)).text.includes('<a href="https://mindfulmarketing.co.ke/insights/?ref=ma-footer">Insights</a>'), `${path}: footer links to Insights`);
 r = await anon('/brand', { follow: false });
 ok(r.status === 303 && r.loc === '/brand/login', 'brand portal requires login');
 

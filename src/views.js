@@ -110,7 +110,7 @@ ${head}<style>${CSS}</style></head><body>
 <footer class="foot"><div class="in">
 <div><b>MindAffiliate</b> is a <a href="${FLAGSHIP}?ref=ma-footer">Mindful Marketing Solutions</a> product · Nairobi, Kenya · <a href="${WHATSAPP}" rel="noopener">WhatsApp +254 720 430 434</a> · <a href="mailto:${EMAIL}">${EMAIL}</a></div>
 <div>Tracking and reporting only. MindAffiliate never holds creator payouts or shoppers' money: brands pay creators directly.</div>
-<div><a href="${FLAGSHIP}?ref=ma-footer">← Back to mindfulmarketing.co.ke</a></div>
+<div><a href="${FLAGSHIP}?ref=ma-footer">← Back to mindfulmarketing.co.ke</a> · <a href="${FLAGSHIP}insights/?ref=ma-footer">Insights</a></div>
 </div></footer>
 <script>
 document.addEventListener('click',function(e){var b=e.target.closest('[data-copy]');if(!b)return;var i=document.getElementById(b.dataset.copy);i.select();navigator.clipboard&&navigator.clipboard.writeText(i.value);b.textContent='✓';setTimeout(function(){b.textContent=b.dataset.label||'Copy'},1200)});
