@@ -18,7 +18,7 @@ MindAffiliate proves which creator drove which sale. It never collects, holds or
 
 - **Flagship → MindAffiliate:** "MindAffiliate" tab (pill + "New" badge) in the flagship header, a full-width row in its mobile drawer, and "MindAffiliate portal" in its footer, all linking to `https://affiliate.mindfulmarketing.co.ke/?ref=mm-nav` (`ref=mm-footer` from the footer).
   The flagship has no source repository, so `flagship/patch_nav.py` patches its compiled Vite bundle (`flagship/original/` is the pre-patch build). **If the flagship is ever rebuilt and redeployed, re-run the patch** or add the item in its source.
-- **MindAffiliate → flagship:** utility bar on every page ("← Mindful Marketing", `?ref=ma-util`), "by Mindful Marketing" under the logo, and footer links (`?ref=ma-footer`).
+- **MindAffiliate → flagship:** utility bar on every page ("← Mindful Marketing", `?ref=ma-util`), "by Mindful Marketing" under the logo, and footer links to the home page and to Insights (`?ref=ma-footer`).
 
 ## Homepage
 
